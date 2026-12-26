@@ -21,7 +21,6 @@
 #include <LittleFS.h>
 #include <Arduino_GFX_Library.h>
 #include <SPI.h>
-#include <ESP8266HTTPUpdateServer.h>
 
 #include <Logger.h>
 #include "project_version.h"
@@ -32,6 +31,7 @@
 #include "web/Api.h"
 #include "ntp/NTPClient.h"
 #include "boot/RescueMode.h"
+#include "update/UpdatePage.h"
 #include "dashboard/DashboardManager.h"
 #include <array>
 
@@ -43,7 +43,6 @@ ConfigManager configManager;
 const char* AP_SSID = "GeekMagic";
 const char* AP_PASSWORD = "$str0ngPa$$w0rd";
 WiFiManager* wifiManager = nullptr;
-ESP8266HTTPUpdateServer httpUpdater;
 static constexpr const char* KV_SALT_STR = "GeekMagicOpenFirmwareIsAwesome";
 static size_t initial_free_heap = 0;
 static constexpr size_t FREE_BUF_SIZE = 32;
@@ -51,6 +50,7 @@ static constexpr size_t MSG_BUF_SIZE = 96;
 
 static constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 static constexpr uint32_t BOOT_DELAY_MS = 200;
+static constexpr uint32_t AP_RETRY_MS = 300000;
 static constexpr int LOADING_BAR_TEXT_X = 50;
 static constexpr int LOADING_BAR_TEXT_Y = 80;
 static constexpr int LOADING_BAR_Y = 110;
@@ -85,16 +85,6 @@ static void formatBytes(size_t value, char* outBuf, size_t outBufSize) {
 }
 
 /**
- * @brief Check whether LittleFS contains at least one entry
- *
- * @return true if filesystem root has any file/dir entry
- */
-static auto littleFsHasEntries() -> bool {
-    Dir dir = LittleFS.openDir("/");
-    return dir.next();
-}
-
-/**
  * @brief Initializes the system
  *
  */
@@ -106,15 +96,21 @@ void setup() {
 
     constexpr int TOTAL_STEPS = 5;
     int step = 0;
+
+    // Never format: the stock files must survive, whatever state the file system is in
+    LittleFSConfig fsConfig;
+    fsConfig.setAutoFormat(false);
+    LittleFS.setConfig(fsConfig);
+
     const bool littleFsMounted = LittleFS.begin();
     bool littleFsReadyForStatic = littleFsMounted;
 
     if (!littleFsMounted) {
         Logger::error("Failed to mount LittleFS");
         Logger::warn("LittleFS unavailable, static web UI disabled", "Global");
-    } else if (!littleFsHasEntries()) {
+    } else if (!LittleFS.exists("/web/index.html")) {
         littleFsReadyForStatic = false;
-        Logger::warn("LittleFS mounted but empty, static web UI disabled", "Global");
+        Logger::warn("No web UI files, using the built-in page", "Global");
     }
 
     SecureStorage::setSalt(KV_SALT_STR);
@@ -166,12 +162,10 @@ void setup() {
 
     registerApiEndpoints(webserver);
 
-    if (!littleFsReadyForStatic) {
-        httpUpdater.setup(&webserver->raw(), "/legacyupdate");
-        Logger::warn("Enabled legacy OTA route because LittleFS is unavailable or empty", "Global");
-    } else {
+    UpdatePage::registerRoutes(webserver->raw(), !littleFsReadyForStatic);
+
+    if (littleFsReadyForStatic) {
         webserver->serveStaticC("/", "/web/index.html", "text/html");
-        webserver->serveStaticC("/config.json", "/config.json", "application/json");
         webserver->registerGenericStaticFallback("/web", true);
     }
 
@@ -211,6 +205,12 @@ void loop() {
     }
 
     DisplayManager::update();
+
+    // After a power cut the router may start later than the clock: try the home network again
+    if (wifiManager != nullptr && wifiManager->isApMode() && millis() >= AP_RETRY_MS &&
+        WiFi.softAPgetStationNum() == 0 && !Update.isRunning()) {
+        ESP.restart();  // NOLINT(readability-static-accessed-through-instance)
+    }
 
     if (METRICS_ENDPOINT[0] != '\0' && wifiManager != nullptr && WiFiManager::isConnected() &&
         !wifiManager->isApMode()) {

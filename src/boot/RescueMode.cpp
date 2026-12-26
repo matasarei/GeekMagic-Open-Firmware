@@ -27,16 +27,17 @@
 #include "project_version.h"
 #include "config/ConfigManager.h"
 #include "display/DisplayManager.h"
+#include "update/UpdatePage.h"
 #include "web/Webserver.h"
 
 extern ConfigManager configManager;
 
 bool RescueMode::_active = false;
 
-// RTC memory layout: 4-byte aligned struct stored at user RTC offset 0
-// ESP8266 RTC user memory starts at offset 64 (256 bytes user area = 64 uint32_t slots)
+// The first 128 bytes of RTC user memory carry the "install this update" order for the boot loader. Writing there
+// after an upload would silently cancel the update, so the counter sits behind it.
 static constexpr uint32_t RTC_MAGIC = 0x524D4246;  // "RMBF" – Rescue Mode Boot Flag
-static constexpr int RTC_OFFSET = 0;               // First user-accessible RTC slot (byte offset)
+static constexpr int RTC_OFFSET = 32;              // in blocks of 4 bytes
 
 struct RtcBootData {
     uint32_t magic;
@@ -57,8 +58,6 @@ static constexpr size_t LOG_BUF_SIZE = 96;
 static constexpr int RESCUE_AP_DELAY_MS = 100;
 static constexpr int REBOOT_DELAY_MS = 500;
 static constexpr uint32_t FLASH_KB_DIV = 1024;
-static constexpr uint32_t OTA_OFFSET = 0x1000;
-static constexpr uint32_t OTA_MASK = 0xFFFFF000;
 
 static Webserver* rescueWebserver = nullptr;
 
@@ -423,52 +422,6 @@ static void handleRescueReboot() {
 }
 
 /**
- * @brief Handle POST /api/v1/rescue/ota – firmware upload
- *        Expects multipart/form-data with file field "firmware"
- */
-static void handleRescueOtaUpload() {
-    HTTPUpload& upload = rescueWebserver->raw().upload();
-
-    if (upload.status == UPLOAD_FILE_START) {
-        uint32_t maxSize =
-            (ESP.getFreeSketchSpace() - OTA_OFFSET) & OTA_MASK;  // NOLINT(readability-static-accessed-through-instance)
-        Logger::info("Rescue OTA upload started", "RescueMode");
-        Update.begin(maxSize, U_FLASH);
-    } else if (upload.status == UPLOAD_FILE_WRITE) {
-        Update.write(upload.buf, upload.currentSize);
-    } else if (upload.status == UPLOAD_FILE_END) {
-        Update.end(true);
-        Logger::info("Rescue OTA upload finished", "RescueMode");
-    }
-}
-
-/**
- * @brief Handle POST /api/v1/rescue/ota – send JSON response and reboot if successful
- */
-static void handleRescueOtaFinished() {
-    JsonDocument doc;
-
-    doc["status"] = "ok";
-    doc["message"] = "OTA update successful, rebooting...";
-
-    if (Update.hasError()) {
-        doc["status"] = "error";
-        doc["message"] = "OTA update failed";
-    }
-
-    String json;
-    serializeJson(doc, json);
-
-    rescueCors();
-    rescueWebserver->raw().send(HTTP_CODE_OK, "application/json", json);
-
-    if (!Update.hasError()) {
-        delay(REBOOT_DELAY_MS);
-        ESP.restart();  // NOLINT(readability-static-accessed-through-instance)
-    }
-}
-
-/**
  * @brief Handle POST /api/v1/rescue/reset – reset rescue counters (RTC + persistent)
  */
 static void handleRescueReset() {
@@ -513,7 +466,11 @@ auto RescueMode::registerRescueApi() -> void {
     rescueWebserver->raw().on("/api/v1/rescue/reset", HTTP_POST, handleRescueReset);
 
     // POST /api/v1/rescue/ota — firmware upload (no auth)
-    rescueWebserver->raw().on("/api/v1/rescue/ota", HTTP_POST, handleRescueOtaFinished, handleRescueOtaUpload);
+    rescueWebserver->raw().on("/api/v1/rescue/ota", HTTP_POST,
+                                 []() { UpdatePage::handleUploadDone(rescueWebserver->raw()); },
+                                 []() { UpdatePage::handleUpload(rescueWebserver->raw()); });
+
+    UpdatePage::registerRoutes(rescueWebserver->raw(), true);
 
     // CORS preflight
     rescueWebserver->raw().onNotFound([]() {

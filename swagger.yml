@@ -316,34 +316,6 @@ paths:
             schema:
               type: "object"
         required: true
-  /api/v1/ota/fs:
-    post:
-      summary: "Upload filesystem (OTA)"
-      operationId: "op_v1_post_api_v1_ota_fs"
-      responses:
-        200:
-          description: ""
-          content:
-            application/json:
-              schema:
-                type: "object"
-        401:
-          description: ""
-          content:
-            application/json:
-              schema:
-                type: "object"
-      tags:
-        - "OTA"
-      security:
-        - bearerAuth: []
-      description: "**Requires Authentication** - Upload filesystem (OTA). This endpoint requires a valid bearer token in the Authorization header."
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: "object"
-        required: true
   /api/v1/ota/status:
     get:
       summary: "Get OTA status"

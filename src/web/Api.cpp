@@ -22,6 +22,7 @@
 #include <ArduinoJson.h>
 #include <Updater.h>
 
+#include "update/FirmwareCheck.h"
 #include "web/Webserver.h"
 #include "web/Api.h"
 #include "display/DisplayManager.h"
@@ -45,6 +46,7 @@ static constexpr int OTA_TEXT_X_OFFSET = 50;
 static constexpr int OTA_TEXT_Y_OFFSET = 80;
 static constexpr int OTA_LOADING_Y_OFFSET = 110;
 
+static FirmwareCheck otaCheck;
 static void otaHandleStart(HTTPUpload& upload, int mode);
 static void otaHandleWrite(HTTPUpload& upload);
 static void otaHandleEnd(HTTPUpload& upload, int mode);
@@ -114,11 +116,7 @@ void registerApiEndpoints(Webserver* webserver) {
         "/api/v1/ota/fw", HTTP_POST, [webserver]() { handleOtaFinished(webserver); },
         [webserver]() { handleOtaUpload(webserver, U_FLASH); });
 
-    // @openapi {post} /ota/fs version=v1 group=OTA summary="Upload filesystem (OTA)" requiresAuth=true
-    // requestBody=multipart/form-data responses=200:application/json,401:application/json
-    webserver->raw().on(
-        "/api/v1/ota/fs", HTTP_POST, [webserver]() { handleOtaFinished(webserver); },
-        [webserver]() { handleOtaUpload(webserver, U_FS); });
+    // There is no file system upload: it would erase the stock files needed to go back
 
     // @openapi {get} /ota/status version=v1 group=OTA summary="Get OTA status" requiresAuth=true
     // responses=200:application/json,401:application/json
@@ -1365,6 +1363,7 @@ void handleWifiStatus(Webserver* webserver) {
 static void otaHandleStart(HTTPUpload& upload, int mode) {
     Logger::info((String("OTA start: ") + upload.filename).c_str(), "API::OTA");
 
+    otaCheck.reset();
     otaError = false;
     otaSize = 0;
     otaStatus = "";
@@ -1418,6 +1417,8 @@ static void otaHandleWrite(HTTPUpload& upload) {
             return;
         }
 
+        otaCheck.feed(upload.buf, upload.currentSize);
+
         if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
             otaError = true;
             otaStatus = Update.getErrorString();
@@ -1444,6 +1445,12 @@ static void otaHandleWrite(HTTPUpload& upload) {
  * @return void
  */
 static void otaHandleEnd(HTTPUpload& /*upload*/, int mode) {
+    if (!otaError && otaCheck.result() != FirmwareCheck::Result::OK) {
+        Update.end(false);
+        otaError = true;
+        otaStatus = FirmwareCheck::text(otaCheck.result());
+    }
+
     if (!otaError) {
         if (Update.end(true)) {
             if (mode == U_FS) {

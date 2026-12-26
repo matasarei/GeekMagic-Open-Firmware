@@ -32,6 +32,11 @@ ConfigManager::ConfigManager(const char* filename) : filename(filename), secure(
  * @return true if the configuration was successfully loaded and parsed false otherwise
  */
 auto ConfigManager::load() -> bool {
+    // The secure store does not depend on the config file, which is missing on a fresh install
+    this->ssid = secure.get("wifi_ssid", "").c_str();
+    this->password = secure.get("wifi_password", "").c_str();
+    this->api_token = secure.get("api_token", "").c_str();
+
     if (!LittleFS.begin()) {
         Logger::error("Failed to mount LittleFS", "ConfigManager");
         return false;
@@ -171,6 +176,15 @@ auto ConfigManager::setApiToken(const char* newApiToken) -> void {
     if (newApiToken != nullptr) {
         api_token = newApiToken;
     }
+}
+
+/**
+ * @brief Save only the Wi-Fi network, without needing the file system
+ *
+ * @return true if both values were stored
+ */
+auto ConfigManager::saveWiFi() -> bool {
+    return secure.put("wifi_ssid", ssid.c_str()) && secure.put("wifi_password", password.c_str());
 }
 
 /**

@@ -67,7 +67,11 @@ auto WiFiManager::begin() -> void {
  */
 auto WiFiManager::startStationMode() -> bool {
     WiFi.mode(WIFI_STA);
-    WiFi.begin(_staSsid, _staPass);
+    if (_staSsid[0] != '\0') {
+        WiFi.begin(_staSsid, _staPass);
+    } else {
+        WiFi.begin();  // the chip may still remember the network the stock firmware used
+    }
     int attempts = 0;
 
     Logger::info("Connecting to WiFi...", "WiFiManager");

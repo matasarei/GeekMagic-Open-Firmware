@@ -41,9 +41,10 @@ static constexpr bool LCD_BACKLIGHT_ACTIVE_LOW = true;
 
 class ConfigManager {
    public:
-    ConfigManager(const char* filename = "/config.json");
+    ConfigManager(const char* filename = "/crystal.json");
     bool load();
     bool save();
+    bool saveWiFi();
     void setWiFi(const char* newSsid, const char* newPassword);
     const char* getSSID() const;
     const char* getPassword() const;
