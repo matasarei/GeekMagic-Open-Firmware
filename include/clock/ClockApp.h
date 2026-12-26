@@ -32,7 +32,7 @@
 class ClockApp {
    public:
     /** What Demo mode can show, in the order of the list on the page */
-    enum Demo { DEMO_OFF = -1, DEMO_MATRIX, DEMO_FIRE, DEMO_PLANET, DEMO_LIFE, DEMO_AURORA, DEMO_COUNT };
+    enum Demo { DEMO_OFF = -1, DEMO_MATRIX, DEMO_FIRE, DEMO_PLANET, DEMO_LIFE, DEMO_AURORA, DEMO_LAVA, DEMO_COUNT };
 
     struct Status {
         bool hasWeather;

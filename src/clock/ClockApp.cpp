@@ -26,6 +26,7 @@
 #include <feed.h>
 #include <aurora.h>
 #include <fire.h>
+#include <lava.h>
 #include <life.h>
 #include <matrix.h>
 #include <planet.h>
@@ -448,6 +449,20 @@ static void drawAurora(uint32_t elapsed) {
     pushLines([&aurora](int y, uint16_t* line) { auroraLine(aurora, y, line); });
 }
 
+static void drawLava(uint32_t elapsed) {
+    static_assert(sizeof(Lava) <= kBufBytes && kLavaW == kW, "the lava lamp must fit into the picture buffer");
+    auto& lava = *reinterpret_cast<Lava*>(buffer);
+    if (!demoReady) {
+        lavaReset(lava, micros());
+        demoReady = true;
+    }
+    lava.level = level;
+    lavaStep(lava, elapsed);
+    yield();
+
+    pushLines([&lava](int y, uint16_t* line) { lavaLine(lava, y, line); });
+}
+
 static void drawDemo(time_t now) {
     const LocalTime local = localTime(now, config.utcOffset);
     bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
@@ -489,6 +504,8 @@ static void drawDemo(time_t now) {
         drawLife(elapsed, changed);
     } else if (demo == ClockApp::DEMO_AURORA) {
         drawAurora(elapsed);
+    } else if (demo == ClockApp::DEMO_LAVA) {
+        drawLava(elapsed);
     } else {
         drawMatrix(elapsed, changed);
     }
