@@ -29,6 +29,9 @@
 #include "config/ConfigManager.h"
 #include "display/Gif.h"
 
+// Replaces the video function of the display library, see scripts/smaller_program.py
+void Arduino_DataBus::writeYCbCrPixels(uint8_t*, uint8_t*, uint8_t*, uint16_t, uint16_t) {}
+
 static Gif* g_gif = nullptr;
 
 extern ConfigManager configManager;

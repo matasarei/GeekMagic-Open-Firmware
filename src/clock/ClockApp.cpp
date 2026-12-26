@@ -22,6 +22,9 @@
 #include <ESP8266WiFi.h>
 #include <LittleFS.h>
 #include <Logger.h>
+#include <fire.h>
+#include <matrix.h>
+#include <planet.h>
 #include <scene.h>
 
 #include <ctime>
@@ -103,6 +106,11 @@ static uint8_t previewLight = 0;
 static uint8_t previewWarmth = 0;
 static uint32_t previewHertz = DisplayManager::BACKLIGHT_HZ;
 static uint32_t previewStartMs = 0;
+
+static ClockApp::Demo demo = ClockApp::DEMO_OFF;
+static uint32_t demoMs = 0;
+static bool demoReady = false;  // false when something else has used the picture buffer
+static constexpr int CELLS_PER_YIELD = 12;
 
 static auto writeSettings(const ClockSettings& s) -> bool {
     JsonDocument doc;
@@ -298,6 +306,142 @@ static auto messageInsteadOfClock(time_t now) -> String {
     return "";
 }
 
+static void endPreview() {
+    const uint32_t previewMs = previewScene == &BRIGHTNESS_PREVIEW ? BRIGHTNESS_PREVIEW_MS : PREVIEW_MS;
+    if (previewScene != nullptr && millis() - previewStartMs >= previewMs) {
+        previewScene = nullptr;
+        redraw = true;
+    }
+}
+
+static void drawMatrix(uint32_t elapsed, bool changed) {
+    static_assert(kSignPixels * sizeof(uint16_t) <= kBufBytes, "a sign must fit into the picture buffer");
+    auto* pixels = reinterpret_cast<uint16_t*>(buffer);
+    if (changed) {
+        matrixRedraw();
+    }
+    matrixStep(elapsed);
+
+    auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
+    int drawnCells = 0;
+    gfx->startWrite();
+    for (int cell = matrixNext(0); cell >= 0; cell = matrixNext(cell + 1)) {
+        matrixDraw(cell, level, pixels);
+        gfx->writeAddrWindow(cell % kMatrixCols * kSignW, cell / kMatrixCols * kSignH, kSignW, kSignH);
+        gfx->writePixels(pixels, kSignPixels);
+        if (++drawnCells % CELLS_PER_YIELD == 0) {
+            yield();
+        }
+    }
+    gfx->endWrite();
+}
+
+/**
+ * @brief Send the screen line by line, or every second line of it
+ */
+template <typename LineMaker>
+static void pushLines(LineMaker make, int first = 0, int step = 1) {
+    alignas(4) uint16_t line[kW];
+    auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
+    gfx->startWrite();
+    if (step == 1) {
+        gfx->writeAddrWindow(0, 0, kW, kW);
+    }
+    for (int y = first, count = 1; y < kW; y += step, count++) {
+        make(y, line);
+        if (step != 1) {
+            gfx->writeAddrWindow(0, y, kW, 1);
+        }
+        gfx->writePixels(line, kW);
+        if (count % LINES_PER_YIELD == 0) {
+            yield();
+        }
+    }
+    gfx->endWrite();
+}
+
+static void drawFire(uint32_t elapsed, bool changed) {
+    static_assert(sizeof(Fire) <= kBufBytes && kFireW == kW, "the fire must fit into the picture buffer");
+    auto& fire = *reinterpret_cast<Fire*>(buffer);
+    if (!demoReady) {
+        fireReset(fire, micros());
+        demoReady = true;
+        changed = true;
+    }
+    if (changed) {
+        fireColours(fire, level);
+    }
+    fireStep(fire, elapsed);
+    yield();
+
+    pushLines([&fire](int y, uint16_t* line) { fireLine(fire, y, line); });
+}
+
+static void drawPlanet(uint32_t elapsed, time_t now) {
+    static_assert(sizeof(Planet) <= kBufBytes && kPlanetW == kW, "the planet must fit into the picture buffer");
+    auto& planet = *reinterpret_cast<Planet*>(buffer);
+    // Without a city, a place in the middle of the time zone
+    const float lat = config.hasPlace() ? config.lat : 45;
+    const float lon = config.hasPlace() ? config.lon : static_cast<float>(config.utcOffset) / 240;
+    if (!demoReady) {
+        planetReset(planet, micros(), lon);
+        demoReady = true;
+        yield();
+    }
+
+    tm utc{};
+    gmtime_r(&now, &utc);
+    bool morning = false;
+    const int sun = planetSun(utc.tm_yday + 1, utc.tm_hour * 60 + utc.tm_min, lat, lon, morning);
+    planetStep(planet, elapsed, sun, morning, level);
+
+    // Half of the lines each time: it turns so slowly that nobody can see it, and the Wi-Fi gets more time
+    static int odd = 0;
+    odd ^= 1;
+    pushLines([&planet](int y, uint16_t* line) { planetLine(planet, y, line); }, odd, 2);
+}
+
+static void drawDemo(time_t now) {
+    const LocalTime local = localTime(now, config.utcOffset);
+    bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
+    uint8_t nightLevel = config.nightLevel;
+    uint8_t backlight = night ? config.nightLight : config.dayLight;
+    if (previewScene != nullptr) {
+        night = previewNight;
+        nightLevel = previewLevel;
+        backlight = previewLight;
+    }
+
+    // New Year is never dimmed, in this mode either
+    State date{};
+    date.month = local.month;
+    date.day = local.day;
+    date.hour = local.hour;
+    date.minute = local.minute;
+    if (config.holidays && previewScene == nullptr && activeHoliday(date) == HOLIDAY_FIREWORKS) {
+        night = false;
+        backlight = FULL_LIGHT;
+    }
+
+    const auto wanted = static_cast<uint8_t>(night ? FULL_LEVEL * nightLevel / 100 : FULL_LEVEL);
+    const bool changed = redraw || wanted != level;
+    redraw = false;
+    level = wanted;
+    light = backlight;
+    DisplayManager::setBacklight(light);
+
+    const uint32_t ms = millis();
+    const uint32_t elapsed = ms - demoMs;
+    demoMs = ms;
+    if (demo == ClockApp::DEMO_FIRE) {
+        drawFire(elapsed, changed);
+    } else if (demo == ClockApp::DEMO_PLANET) {
+        drawPlanet(elapsed, now);
+    } else {
+        drawMatrix(elapsed, changed);
+    }
+}
+
 static void drawFrame(time_t now) {
     const LocalTime local = localTime(now, config.utcOffset);
     const uint32_t ms = millis();
@@ -317,11 +461,6 @@ static void drawFrame(time_t now) {
     s.wind = hasWeather ? weather.wind : 0;
     s.isDay = hasWeather ? weather.isDay : !night;
 
-    const uint32_t previewMs = previewScene == &BRIGHTNESS_PREVIEW ? BRIGHTNESS_PREVIEW_MS : PREVIEW_MS;
-    if (previewScene != nullptr && ms - previewStartMs >= previewMs) {
-        previewScene = nullptr;
-        redraw = true;
-    }
     uint8_t nightLevel = config.nightLevel;
     uint8_t warmth = config.warmth;
     uint8_t backlight = night ? config.nightLight : config.dayLight;
@@ -436,7 +575,13 @@ void ClockApp::loop() {
     }
 
     const uint32_t before = micros();
-    drawFrame(now);
+    endPreview();
+    if (demo != DEMO_OFF && (previewScene == nullptr || previewScene == &BRIGHTNESS_PREVIEW)) {
+        drawDemo(now);
+    } else {
+        demoReady = false;
+        drawFrame(now);
+    }
     const uint32_t took = micros() - before;
     frameEndMs = millis();
     worstMicros = took > worstMicros ? took : worstMicros;
@@ -456,6 +601,7 @@ void ClockApp::pause(uint32_t ms) {
 void ClockApp::releaseMemory() {
     free(buffer);
     buffer = nullptr;
+    demoReady = false;
 }
 
 auto ClockApp::preview(const String& name, bool night, uint8_t nightLevel, uint8_t backlight, uint8_t warmth,
@@ -482,6 +628,17 @@ auto ClockApp::preview(const String& name, bool night, uint8_t nightLevel, uint8
     return true;
 }
 
+void ClockApp::setDemo(Demo wanted) {
+    demo = wanted;
+    if (demo == DEMO_MATRIX) {
+        matrixReset(micros());
+    }
+    demoReady = false;
+    demoMs = millis();
+    previewScene = nullptr;
+    redraw = true;
+}
+
 auto ClockApp::settings() -> const ClockSettings& { return config; }
 
 auto ClockApp::saveSettings(const ClockSettings& changed) -> bool {
@@ -505,5 +662,5 @@ auto ClockApp::saveSettings(const ClockSettings& changed) -> bool {
 }
 
 auto ClockApp::status() -> Status {
-    return {hasWeather, weather, (millis() - weatherMs) / 1000, problem, reportedMicros};
+    return {hasWeather, weather, (millis() - weatherMs) / 1000, problem, demo, reportedMicros};
 }

@@ -36,7 +36,7 @@ static const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="en"><head><
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Crystal clock</title><style>
 body{font:17px/1.5 system-ui,sans-serif;background:#11171c;color:#d3dbdf;max-width:460px;margin:0 auto;padding:20px}
 h1{color:#fff;font-size:24px;margin-bottom:0}h2{color:#ffb95e;font-size:18px;margin-top:32px}
-label{display:block;margin:14px 0 4px}input,button{font:inherit;box-sizing:border-box;padding:10px;border-radius:8px;
+label{display:block;margin:14px 0 4px}input,button,select{font:inherit;box-sizing:border-box;padding:10px;border-radius:8px;
 border:1px solid #3c4a54;background:#222c34;color:inherit}input{width:100%}input[type=range]{padding:0}
 input[type=checkbox]{width:20px;height:20px;margin:0 10px 0 0;vertical-align:-3px}button{cursor:pointer}
 .go{background:#ffb95e;color:#1a1208;border:0;font-weight:600;width:100%;margin-top:20px}.row{display:flex;gap:10px}
@@ -57,6 +57,8 @@ input[type=checkbox]{width:20px;height:20px;margin:0 10px 0 0;vertical-align:-3p
 <label><input type="checkbox" id="ho">Holiday animations</label>
 <small>Christmas tree from 20 December to 6 January, with the weather for 20 seconds in between. Fireworks at New Year.</small>
 <button class="go">Save</button><p id="m" role="status"></p></form>
+<h2>Demo mode</h2><div class="row"><select id="mz" aria-label="Demo"><option value="0">Matrix<option value="1">Fire<option value="2">Earth</select><button id="mx">Start</button></div>
+<small>Fills the screen until you stop it or restart the clock. The Earth has day and night when you do. Your day and night brightness apply.</small>
 <h2>Try a scene</h2><label><input type="checkbox" id="pn">As at night</label><div id="p"></div>
 <h2>More</h2><p><a href="/update">Wi-Fi and firmware</a></p><p><small id="i"></small></p><script>
 const $=i=>document.getElementById(i),hm=m=>String(m/60|0).padStart(2,0)+':'+String(m%60).padStart(2,0);let place=null;
@@ -66,6 +68,7 @@ const show=(scene,night)=>post('/preview',{scene,night,level:$('nl').value,light
 $('nl').oninput=$('nb').oninput=$('db').oninput=$('wa').oninput=level;$('db').onchange=$('wa').onchange=()=>show('now',0);$('nl').onchange=$('nb').onchange=()=>show('now',1);
 function status(d){const w=d.weather;$('now').textContent=!d.place?'Choose your city to start the clock.':
 w?`${w.temp}°C outside, updated ${Math.round(w.age/60)} min ago`:'Waiting for the weather';
+demo=d.demo>=0;if(demo)$('mz').value=d.demo;$('mx').textContent=demo?'Stop':'Start';
 if(d.problem)$('now').textContent+='. '+d.problem+'.';
 $('i').textContent=`Version ${d.version}. Free memory ${d.free} bytes, largest piece ${d.largest}. Frame ${d.frame} ms. Wi-Fi signal ${d.signal} dBm, lost ${d.wifiDrops} times. Last start: ${d.restart}.`}
 async function load(all){const d=await(await fetch('/clock.json')).json();status(d);if(!all)return;
@@ -83,6 +86,8 @@ $('f').onsubmit=async e=>{e.preventDefault();const d={from:$('ns').value,to:$('n
 h12:+$('hh').checked,holidays:+$('ho').checked};if(place)Object.assign(d,{place:place.name,lat:place.lat,lon:place.lon,
 offset:-new Date().getTimezoneOffset()*60});
 try{const r=await post('/clock',d);say(await r.text());if(r.ok)place=null}catch(e){say('The clock does not answer.')}};
+let demo=false;const run=on=>post('/demo',{show:on?$('mz').value:-1}).then(()=>{demo=on;$('mx').textContent=on?'Stop':'Start'}).catch(()=>say('The clock does not answer.'));
+$('mx').onclick=()=>run(!demo);$('mz').onchange=()=>{if(demo)run(true)};
 [['tree','Tree'],['fireworks','Fireworks'],['clear','Clear'],['clouds','Clouds'],['rain','Rain'],['snow','Snow'],['fog','Fog'],
 ['storm','Storm']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
 b.onclick=()=>show(n,+$('pn').checked);$('p').append(b)});
@@ -121,6 +126,7 @@ static void sendStatus(ESP8266WebServer& server) {
         doc["weather"]["day"] = now.weather.isDay;
         doc["weather"]["age"] = now.weatherAge;
     }
+    doc["demo"] = static_cast<int>(now.demo);
     doc["problem"] = now.problem;
     doc["time"] = static_cast<uint32_t>(time(nullptr));
     doc["utcOffset"] = s.utcOffset;
@@ -220,6 +226,18 @@ void ClockPage::registerRoutes(ESP8266WebServer& server, bool atRoot) {
     server.on("/clock", HTTP_GET, page);
     server.on("/clock", HTTP_POST, [&server]() { save(server); });
     server.on("/clock.json", HTTP_GET, [&server]() { sendStatus(server); });
+    server.on("/demo", HTTP_POST, [&server]() {
+        if (locked(server)) {
+            return;
+        }
+        double wanted = 0;
+        if (!readNumber(server.arg("show"), wanted) || wanted < ClockApp::DEMO_OFF || wanted >= ClockApp::DEMO_COUNT) {
+            server.send(HTTP_BAD, "text/plain", F("There is no such demo."));
+            return;
+        }
+        ClockApp::setDemo(static_cast<ClockApp::Demo>(static_cast<int>(wanted)));
+        server.send(HTTP_OK, "text/plain", F("OK"));
+    });
     server.on("/preview", HTTP_POST, [&server]() {
         if (locked(server)) {
             return;

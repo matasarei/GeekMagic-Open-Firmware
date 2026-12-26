@@ -82,7 +82,8 @@ static void formatBytes(size_t value, char* outBuf, size_t outBufSize) {
     if (unit == 0) {
         snprintf(outBuf, outBufSize, "%u %s", static_cast<unsigned int>(value), UNITS[unit]);
     } else {
-        snprintf(outBuf, outBufSize, "%.1f %s", val, UNITS[unit]);
+        // no %f here: scripts/smaller_program.py leaves the float part of printf out
+        snprintf(outBuf, outBufSize, "%s %s", String(val, 1).c_str(), UNITS[unit]);
     }
 }
 

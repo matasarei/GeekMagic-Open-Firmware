@@ -31,11 +31,15 @@
  */
 class ClockApp {
    public:
+    /** What Demo mode can show, in the order of the list on the page */
+    enum Demo { DEMO_OFF = -1, DEMO_MATRIX, DEMO_FIRE, DEMO_PLANET, DEMO_COUNT };
+
     struct Status {
         bool hasWeather;
         Weather weather;
         uint32_t weatherAge;   // seconds
         const char* problem;   // empty while the weather works
+        Demo demo;
         uint32_t frameMicros;  // slowest frame of the last ten seconds
     };
 
@@ -55,6 +59,9 @@ class ClockApp {
      */
     static bool preview(const String& name, bool night, uint8_t nightLevel, uint8_t backlight,
                         uint8_t warmth, uint32_t hertz);
+
+    /** Fill the screen with a demo until DEMO_OFF or a restart. */
+    static void setDemo(Demo wanted);
 
     static const ClockSettings& settings();
     static bool saveSettings(const ClockSettings& changed);
