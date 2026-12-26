@@ -103,6 +103,10 @@ static constexpr Preview PREVIEWS[] = {
     {"tree", HOLIDAY_TREE, 0}, {"fireworks", HOLIDAY_FIREWORKS, 0}, {"clear", HOLIDAY_OFF, 0},
     {"clouds", HOLIDAY_OFF, 2}, {"rain", HOLIDAY_OFF, 63},          {"snow", HOLIDAY_OFF, 73},
     {"fog", HOLIDAY_OFF, 45},   {"storm", HOLIDAY_OFF, 95},
+    {"programmer", HOLIDAY_PROGRAMMER, 0}, {"pi", HOLIDAY_PI, 0}, {"sabers", HOLIDAY_SABERS, 0}, {"pumpkin", HOLIDAY_PUMPKIN, 0},
+    {"hearts", HOLIDAY_HEARTS, 0}, {"rocket", HOLIDAY_ROCKET, 0}, {"flowers", HOLIDAY_FLOWERS, 0}, {"eggs", HOLIDAY_EGGS, 0},
+    {"cake", HOLIDAY_CAKE, 0}, {"fools", HOLIDAY_FOOLS, 0}, {"meteors", HOLIDAY_METEORS, 0}, {"cat", HOLIDAY_CAT, 0},
+    {"globe", HOLIDAY_GLOBE, 0}, {"boot", HOLIDAY_BOOT, 0}, {"beer", HOLIDAY_BEER, 0}, {"dragon", HOLIDAY_DRAGON, 0},
 };
 static constexpr Preview BRIGHTNESS_PREVIEW = {"now", HOLIDAY_AUTO, 0};  // the real scene, only the brightness changes
 static const Preview* previewScene = nullptr;
@@ -132,6 +136,8 @@ static auto writeSettings(const ClockSettings& s) -> bool {
     doc["warmth"] = s.warmth;
     doc["h12"] = s.h12;
     doc["holidays"] = s.holidays;
+    doc["easter"] = s.easter;
+    doc["dates"] = s.dates;
 
     // Write a new file and swap it in, so a power cut cannot leave half a file
     File file = LittleFS.open(TEMP_NAME, "w");
@@ -455,6 +461,7 @@ static void drawDemo(time_t now) {
 
     // New Year is never dimmed, in this mode either
     State date{};
+    date.year = local.year;
     date.month = local.month;
     date.day = local.day;
     date.hour = local.hour;
@@ -501,6 +508,8 @@ static void drawFrame(time_t now) {
     s.minute = local.minute;
     s.h12 = config.h12;
     s.holiday = config.holidays ? HOLIDAY_AUTO : HOLIDAY_OFF;
+    s.easter = config.easter;
+    s.birthday = datesContain(config.dates, s.month, s.day);
     s.wmo = hasWeather ? weather.code : kNoWeather;
     s.temp = hasWeather ? weather.temp : 0;
     s.wind = hasWeather ? weather.wind : 0;
@@ -556,7 +565,7 @@ static void drawFrame(time_t now) {
     static uint16_t shownPalette[16];
     clockPalette(s, palette);
     if (redraw || shown.minute != s.minute || shown.hour != s.hour || shown.day != s.day || shown.temp != s.temp ||
-        shown.wmo != s.wmo || shown.h12 != s.h12 || shown.ms / 8000 != s.ms / 8000 ||
+        shown.wmo != s.wmo || shown.h12 != s.h12 || shown.ms / 8000 != s.ms / 8000 || timeUpsideDown(shown) != timeUpsideDown(s) ||
         memcmp(palette, shownPalette, sizeof(palette)) != 0) {
         drawClock(s, buffer);
         yield();

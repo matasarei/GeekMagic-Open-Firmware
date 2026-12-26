@@ -59,6 +59,8 @@ static void sendStatus(ESP8266WebServer& server) {
     doc["warmth"] = s.warmth;
     doc["h12"] = s.h12;
     doc["holidays"] = s.holidays;
+    doc["easter"] = s.easter;
+    doc["dates"] = s.dates;
     if (now.hasWeather) {
         doc["weather"]["temp"] = now.weather.temp;
         doc["weather"]["code"] = now.weather.code;
@@ -117,6 +119,19 @@ static void save(ESP8266WebServer& server) {
         changed.warmth = static_cast<uint8_t>(warmth);
         changed.h12 = server.arg("h12") == "1";
         changed.holidays = server.arg("holidays") == "1";
+    }
+
+    if (ok && server.hasArg("dates")) {
+        String dates = server.arg("dates");
+        dates.trim();
+        double easter = 0;
+        if (dates.length() >= ClockSettings::DATES_SIZE || !datesValid(dates.c_str())) {
+            server.send(HTTP_BAD, "text/plain", F("Write birthdays like 24.08, 15.03 (up to ten). Nothing was changed."));
+            return;
+        }
+        ok = readNumber(server.arg("easter"), easter) && easter >= 1 && easter <= 3;
+        strlcpy(changed.dates, dates.c_str(), sizeof(changed.dates));
+        changed.easter = static_cast<uint8_t>(easter);
     }
 
     if (ok && server.hasArg("place")) {

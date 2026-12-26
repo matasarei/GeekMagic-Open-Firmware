@@ -35,6 +35,7 @@ struct Weather {
 
 struct ClockSettings {
     static constexpr size_t PLACE_SIZE = 64;
+    static constexpr size_t DATES_SIZE = 72;  // ten dates
 
     char place[PLACE_SIZE] = "";  // empty until a city is chosen
     float lat = 0;
@@ -48,6 +49,8 @@ struct ClockSettings {
     uint8_t warmth = 0;       // percent, by day; nights are at least half warm
     bool h12 = false;
     bool holidays = true;
+    uint8_t easter = 3;       // EasterKind: 1 western, 2 orthodox, 3 both
+    char dates[DATES_SIZE] = "";  // birthdays, "24.08, 15.03"
 
     bool hasPlace() const { return place[0] != '\0'; }
     bool valid() const;
@@ -79,6 +82,11 @@ bool parseNumber(const char* text, double& out);
 bool sameOrigin(const char* origin, const char* host);
 
 LocalTime localTime(int64_t utcSeconds, int32_t utcOffset);
+
+/** Whether the text is empty or days like "24.08, 15.03". */
+bool datesValid(const char* text);
+
+bool datesContain(const char* text, int month, int day);
 
 bool isNight(int minuteOfDay, int start, int end);
 

@@ -21,7 +21,10 @@ input[type=checkbox]{width:20px;height:20px;margin:0 10px 0 0;vertical-align:-3p
 <label for="nb">Backlight at night: <b id="bv"></b></label><input type="range" id="nb" min="10" max="100" step="5">
 <small>Move a slider and the clock shows it for 8 seconds. Press Save to keep it. New Year is never dimmed.</small><h2>Clock</h2><label><input type="checkbox" id="hh">12-hour time</label>
 <label><input type="checkbox" id="ho">Holiday animations</label>
-<small>Christmas tree from 20 December to 6 January, with the weather for 20 seconds in between. Fireworks at New Year.</small>
+<small>Fireworks at New Year, a tree from 20 December to 6 January, and scenes for 15 special days, from Lunar New Year to Saint Nicholas. They take turns with the weather.</small>
+<label for="ea">Easter</label><select id="ea"><option value="3">Both<option value="1">Western<option value="2">Orthodox</select>
+<label for="bd">Birthdays (day.month)</label><input id="bd" maxlength="71" placeholder="24.08, 15.03" autocomplete="off">
+<small>A cake on these days. They stay on the clock.</small>
 <button class="go">Save</button><p id="m" role="status"></p></form>
 <h2>Demo mode</h2><div class="row"><select id="mz" aria-label="Demo"><option value="0">Matrix<option value="1">Fire<option value="2">Earth<option value="3">Game of Life<option value="4">Northern lights</select><button id="mx">Start</button></div>
 <small>Fills the screen until you stop it or restart the clock. The Earth has day and night when you do. Your day and night brightness apply.</small>
@@ -39,7 +42,7 @@ if(d.problem)$('now').textContent+='. '+d.problem+'.';
 $('i').textContent=`Version ${d.version}. Free memory ${d.free} bytes, largest piece ${d.largest}. Frame ${d.frame} ms. Wi-Fi signal ${d.signal} dBm, lost ${d.wifiDrops} times. Last start: ${d.restart}.`}
 async function load(all){const d=await(await fetch('/clock.json')).json();status(d);if(!all)return;
 $('c').textContent=d.place||'none';$('ns').value=hm(d.nightStart);$('ne').value=hm(d.nightEnd);$('nl').value=d.nightLevel;$('nb').value=d.nightLight;$('db').value=d.dayLight;$('wa').value=d.warmth;
-$('hh').checked=d.h12;$('ho').checked=d.holidays;level()}
+$('hh').checked=d.h12;$('ho').checked=d.holidays;$('ea').value=d.easter;$('bd').value=d.dates;level()}
 async function search(){const q=$('q').value.trim();if(q.length<2)return;$('r').textContent='Searching...';try{
 const d=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&name='+encodeURIComponent(q))).json();
 $('r').textContent=d.results?'':'Nothing found. Try the English name.';(d.results||[]).forEach(x=>{
@@ -49,13 +52,13 @@ say('Press Save to use this city.')};$('r').append(b)})}
 catch(e){$('r').textContent='No internet on this phone or computer. Connect it to your home Wi-Fi first.'}}
 $('s').onclick=search;$('q').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();search()}};
 $('f').onsubmit=async e=>{e.preventDefault();const d={from:$('ns').value,to:$('ne').value,level:$('nl').value,light:$('nb').value,day:$('db').value,warmth:$('wa').value,
-h12:+$('hh').checked,holidays:+$('ho').checked};if(place)Object.assign(d,{place:place.name,lat:place.lat,lon:place.lon,
+h12:+$('hh').checked,holidays:+$('ho').checked,easter:$('ea').value,dates:$('bd').value};if(place)Object.assign(d,{place:place.name,lat:place.lat,lon:place.lon,
 offset:-new Date().getTimezoneOffset()*60});
 try{const r=await post('/clock',d);say(await r.text());if(r.ok)place=null}catch(e){say('The clock does not answer.')}};
 let demo=false;const run=on=>post('/demo',{show:on?$('mz').value:-1}).then(()=>{demo=on;$('mx').textContent=on?'Stop':'Start'}).catch(()=>say('The clock does not answer.'));
 $('mx').onclick=()=>run(!demo);$('mz').onchange=()=>{if(demo)run(true)};
 [['tree','Tree'],['fireworks','Fireworks'],['clear','Clear'],['clouds','Clouds'],['rain','Rain'],['snow','Snow'],['fog','Fog'],
-['storm','Storm']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
+['storm','Storm'],['programmer','</>'],['pi','Pi'],['sabers','4 May'],['pumpkin','Halloween'],['hearts','Hearts'],['rocket','Rocket'],['flowers','Flowers'],['eggs','Easter'],['cake','Birthday'],['fools','1 April'],['meteors','Perseids'],['cat','Friday 13th'],['globe','Earth Day'],['boot','St Nicholas'],['beer','Oktoberfest'],['dragon','Lunar New Year']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
 b.onclick=()=>show(n,+$('pn').checked);$('p').append(b)});
 load(1).catch(()=>$('now').textContent='The clock does not answer.');setInterval(()=>load(0).catch(()=>{}),5000)
 </script></body></html>

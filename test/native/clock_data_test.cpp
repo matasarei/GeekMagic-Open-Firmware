@@ -59,6 +59,13 @@ int main() {
     CHECK(!settings("{\"place\":\"" + std::string(64, 'a') + "\"}", c));
     CHECK(settings("{\"place\":\"" + std::string(63, 'a') + "\"}", c));
 
+    CHECK(c.easter == 3 && !strcmp(c.dates, ""));
+    CHECK(settings(R"({"easter":2,"dates":"24.08, 1.3"})", c) && c.easter == 2 && datesContain(c.dates, 8, 24) && datesContain(c.dates, 3, 1) && !datesContain(c.dates, 3, 2));
+    for (const char* bad : {R"({"easter":0})", R"({"easter":4})", R"({"dates":"24/08"})"}) { CHECK(!settings(bad, c)); }
+    CHECK(!settings("{\"dates\":\"" + std::string(72, ' ') + "\"}", c) && c.easter == 2);
+    for (const char* ok : {"", "24.08", "01.01,29.02 31.12", "1.1, 2.2, "}) { CHECK(datesValid(ok)); }
+    for (const char* bad : {",", " 1.1", "32.01", "30.02", "31.04", "0.5", "5.0", "5.13", "24.08.1990", "24", "24.", "a.b", "24.8x", "124.08", "24-08"}) { CHECK(!datesValid(bad) && !datesContain(bad, 8, 24)); }
+
     CHECK(parseClockTime("00:00") == 0 && parseClockTime("21:05") == 1265 && parseClockTime("23:59") == 1439);
     for (const char* bad : {"", "24:00", "12:60", "1:00", "12-00", "ab:cd", "12:000", "-1:00"}) { CHECK(parseClockTime(bad) == -1); }
 

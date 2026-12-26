@@ -18,6 +18,9 @@ struct Planet {
   uint8_t level;
 };
 
+/** Whether there is land here: lon 0..1023 eastwards from 180 degrees west, lat 0..511 from north to south. */
+bool earthLand(int lon, int lat);
+
 /** Where the light comes from: 256 at noon, about 0 at sunrise and sunset, -256 at night. Negative longitude is west. */
 int planetSun(int dayOfYear, int utcMinute, float lat, float lon, bool& morning);
 

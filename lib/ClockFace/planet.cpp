@@ -51,6 +51,12 @@ inline Place place(const Planet& p, int x, int y) {            // what is seen a
 }
 }  // namespace
 
+bool earthLand(int lon, int lat) {
+  const int x = lon >> 3 & 127, y = lat >> 3 & 63, n = (x + 1) & 127, m = y < 63 ? y + 1 : y, fx = lon & 7, fy = lat & 7;
+  const auto at = [](int x, int y) { const int i = y * kMapW + x; return FLASH_BYTE(kEarth + i / 2) >> (i & 1) * 4 & 15; };
+  return (at(x, y) * (8 - fx) + at(n, y) * fx) * (8 - fy) + (at(x, m) * (8 - fx) + at(n, m) * fx) * fy >= 480;
+}
+
 int planetSun(int day, int minute, float lat, float lon, bool& morning) {
   float year = (day - 81) / 365.0f, tilt = 0.398f * sine(year), tiltCos = 1 - tilt * tilt / 2 - tilt * tilt * tilt * tilt / 8;
   float late = 9.87f * sine(2 * year) - 7.53f * sine(year + 0.25f) - 1.5f * sine(year);      // sundials and clocks differ, minutes

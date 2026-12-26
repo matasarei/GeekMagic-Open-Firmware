@@ -1,5 +1,6 @@
 #include "scene.h"
 #include "fonts.h"
+#include "planet.h"
 
 unsigned fontBytes() { return kFontBytes; }
 
@@ -9,9 +10,11 @@ const uint8_t kPal[16][3] = {{0,0,0},{244,247,245},{196,212,222},{142,163,177},{
   {240,230,200},{198,188,158},{38,42,46},{52,176,98},{24,112,62},{255,59,48},{138,90,52},{240,130,190}};
 
 uint8_t* B;
+bool under = false;                                    // true: only paint where it is still black, so behind the picture
 inline void px(int x, int y, uint8_t c) {
   if ((unsigned)x >= (unsigned)kW || (unsigned)y >= (unsigned)kZoneH) return;
   uint8_t& b = B[(y * kW + x) >> 1];
+  if (under && (b >> (x & 1) * 4 & 15)) return;
   b = (x & 1) ? (uint8_t)((b & 0x0F) | (c << 4)) : (uint8_t)((b & 0xF0) | c);
 }
 void clear() { __builtin_memset(B, 0, kBufBytes); }
@@ -20,6 +23,7 @@ void span(int x0, int x1, int y, uint8_t c) {
   if (x0 < 0) x0 = 0;
   if (x1 >= kW) x1 = kW - 1;
   if (x0 > x1) return;
+  if (under) { while (x0 <= x1) px(x0++, y, c); return; }
   if (x0 & 1) px(x0++, y, c);
   if (x0 <= x1 && !(x1 & 1)) px(x1--, y, c);
   if (x0 < x1) __builtin_memset(B + ((y * kW + x0) >> 1), c | c << 4, (x1 - x0 + 1) >> 1);
@@ -119,23 +123,6 @@ void waiting(uint32_t ms) {   // by day, while there is no weather: a grey cloud
   cloud(120, 48, 80, CLOUD3, CLOUD3);
   for (int i = 0; i < 3; i++) disc(98 + i * 22, 96, 4, (ms / 400) % 3 == (uint32_t)i ? CLOUD1 : CLOUD3);
 }
-void tier(int cx, int top, int h, int half, uint8_t c) { for (int y = 0; y < h; y++) { int w = half * y / h; span(cx - w, cx + w, top + y, c); } }
-void tree(const State& s) {
-  snow(s, 16, 0);
-  int cx = 120;
-  tier(cx, 14, 100, 60, BLACK);
-  rect(cx - 6, 104, 13, 12, BROWN);
-  tier(cx, 66, 40, 50, DGREEN); tier(cx, 64, 37, 48, GREEN);
-  tier(cx, 42, 38, 39, DGREEN); tier(cx, 40, 35, 37, GREEN);
-  tier(cx, 20, 34, 28, DGREEN); tier(cx, 18, 31, 26, GREEN);
-  static const uint8_t p[][2] = {{113,40},{128,46},{101,66},{119,62},{137,70},{88,96},{105,92},{122,97},{138,91},{154,97},{112,78},{130,80}};
-  static const uint8_t c[4] = {RED, SUN, BLUE, PINK};
-  for (int i = 0; i < 12; i++) { bool on = ((s.ms / 700 + i) % 3) != 0; disc(p[i][0], p[i][1], on ? 3 : 2, on ? c[i % 4] : DGREEN); }
-  int g = sin8(s.ms / 8) > 0 ? 7 : 6;                // star
-  for (int i = 0; i < 5; i++) { int a = 192 + i * 256 / 5; line(cx, 14, cx + cos8(a) * (g + 3) / 256, 14 + sin8(a) * (g + 3) / 256, 1, SUN); }
-  disc(cx, 14, 3, WHITE);
-  for (int x = 50; x < 190; x++) { int h = 4 - (x - 120) * (x - 120) / 1300; for (int y = 0; y < h; y++) px(x, 119 - y, CLOUD1); }
-}
 void fireworks(uint32_t ms) {
   static const uint8_t c[6] = {SUN, BLUE, RED, GREEN, PINK, WHITE};
   for (uint32_t b = 0; b < 4; b++) {
@@ -152,6 +139,7 @@ void fireworks(uint32_t ms) {
     }
   }
 }
+#include "holiday_scenes.h"
 int glyph(const Font& f, uint16_t code) { for (int i = 0; i < f.count; i++) if (f.glyphs[i].code == code) return i; return 0; }
 uint16_t next(const char*& p) { uint8_t c = *p++; if (c == 0xC2) return (uint8_t)*p++; return c; }
 int width(const Font& f, const char* p) { int w = 0; while (*p) w += f.glyphs[glyph(f, next(p))].w; return w; }
@@ -195,14 +183,38 @@ int moonPhase(const State& s) {
 Holiday activeHoliday(const State& s) {
   if (s.holiday != HOLIDAY_AUTO) return s.holiday;
   if ((s.month == 12 && s.day == 31 && s.hour == 23 && s.minute >= 55) || (s.month == 1 && s.day == 1 && s.hour == 0 && s.minute < 30)) return HOLIDAY_FIREWORKS;
-  bool season = (s.month == 12 && s.day >= 20) || (s.month == 1 && s.day <= 6);
-  return season && s.ms % 80000 < 60000 ? HOLIDAY_TREE : HOLIDAY_OFF;   // 60 s of tree, then 20 s of weather
+  Holiday today[4]; int count = 0; const int m = s.month, d = s.day; const long day = days(s.year, m, d);
+  const auto add = [&](bool yes, Holiday h) { if (yes && count < 4) today[count++] = h; };
+  add(s.birthday, HOLIDAY_CAKE);
+  add((m == 12 && d >= 20) || (m == 1 && d <= 6), HOLIDAY_TREE);
+  add(day - days(s.year, 1, 1) == 255, HOLIDAY_PROGRAMMER);            // day 256
+  add(m == 3 && d == 14, HOLIDAY_PI); add(m == 5 && d == 4, HOLIDAY_SABERS); add(m == 10 && d == 31, HOLIDAY_PUMPKIN);
+  add(m == 2 && d == 14, HOLIDAY_HEARTS); add(m == 4 && d == 12, HOLIDAY_ROCKET); add(m == 3 && d == 8, HOLIDAY_FLOWERS);
+  add(m == 4 && d == 1, HOLIDAY_FOOLS); add(m == 8 && d == 12, HOLIDAY_METEORS); add(d == 13 && day % 7 == 1, HOLIDAY_CAT);      // 1970 began on a Thursday
+  add(m == 4 && d == 22, HOLIDAY_GLOBE); add(m == 12 && d == 6, HOLIDAY_BOOT);
+  add(m == 9 && d >= 16 && d <= 22 && day % 7 == 2, HOLIDAY_BEER);      // the Saturday after 15 September
+  static const uint8_t moonYear[] = {48,37,26,44,34,23,42,31,50,39,28,46,35,24,43,32,22,41,30,48,37,26,45,33,23,42,32,50,39,28,46,35,24,43,33};      // Lunar New Year 2026..2060, day of the year
+  add(s.year >= 2026 && s.year <= 2060 && day - days(s.year, 1, 1) + 1 == moonYear[s.year >= 2026 && s.year <= 2060 ? s.year - 2026 : 0], HOLIDAY_DRAGON);
+  const long spring = day - days(s.year, 3, 31);
+  add(((s.easter & EASTER_WESTERN) && spring == easterDay(s.year, false)) || ((s.easter & EASTER_ORTHODOX) && spring == easterDay(s.year, true)), HOLIDAY_EGGS);
+  return count && s.ms % 80000 < 60000 ? today[s.ms / 80000 % count] : HOLIDAY_OFF;   // 60 s of the holiday, then 20 s of weather; two on one day take turns
+}
+bool timeUpsideDown(const State& s) {
+  if (s.holiday == HOLIDAY_FOOLS) return s.ms % 6000 >= 3000;       // while the scene is tried out
+  return s.holiday == HOLIDAY_AUTO && s.month == 4 && s.day == 1 && s.ms % 60000 >= 54000;
+}
+int easterDay(int y, bool orthodox) {
+  if (orthodox) { const int a = y % 4, b = y % 7, c = y % 19, d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7; return d + e + 4; }      // 22 March by the old calendar is 4 April
+  const int a = y % 19, b = y / 100, c = y % 100, d = b / 4, e = b % 4, g = (8 * b + 13) / 25, h = (19 * a + b - d - g + 15) % 30, i = c / 4, k = c % 4;
+  const int l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 22 * l) / 451; return h + l - 7 * m - 9;
 }
 void drawScene(const State& s, uint8_t* buf) {
-  B = buf; clear();
+  B = buf; under = false; clear();
   Holiday h = activeHoliday(s);
-  if (h == HOLIDAY_TREE) tree(s);
+  static void (*const scenes[])(uint32_t) = {programmer, pi, sabers, pumpkin, hearts, rocket, flowers, eggs, cake, fools, meteors, cat, globe, boot, beer, dragon};
+  if (h == HOLIDAY_TREE) christmas(s.ms);
   else if (h == HOLIDAY_FIREWORKS) fireworks(s.ms);
+  else if (h >= HOLIDAY_PROGRAMMER) scenes[h - HOLIDAY_PROGRAMMER](s.ms);
   else {
     uint8_t w = s.wmo; bool snowy = (w >= 71 && w <= 77) || w == 85 || w == 86, foggy = w == 45 || w == 48, storm = w >= 95 && w != kNoWeather;
     bool wet = (w >= 51 && w <= 67) || (w >= 80 && w <= 82) || storm;
@@ -225,6 +237,7 @@ void drawScene(const State& s, uint8_t* buf) {
     }
   }
   if (s.event) { disc(225, 14, 10, BLACK); disc(225, 14, 7, RED); }
+  under = false;
 }
 void drawClock(const State& s, uint8_t* buf) {
   static const char* const mon[] = {"January","February","March","April","May","June","July","August","September","October","November","December"};
@@ -234,13 +247,20 @@ void drawClock(const State& s, uint8_t* buf) {
   if (s.h12) { h %= 12; if (!h) h = 12; } else if (h < 10) *o++ = '0';
   o = num(o, h); *o++ = ':'; if (s.minute < 10) *o++ = '0'; num(o, s.minute);
   text(kTimeFont, t, 1, 1);
+  if (timeUpsideDown(s)) for (int i = 0, j = 82 * kW / 2 - 1; i < j; i++, j--) {      // from both ends, two pixels at a time
+    const uint8_t a = B[i], b = B[j]; B[i] = (uint8_t)(b << 4 | b >> 4); B[j] = (uint8_t)(a << 4 | a >> 4);
+  }
   o = t;
   if (s.wmo == kNoWeather || ((s.ms / 8000) & 1)) { o = put(o, wd[days(s.year, s.month, s.day) % 7]); *o++ = ' '; o = num(o, s.day); *o++ = ' '; put(o, mon[s.month - 1]); }
   else { int v = s.temp; if (v) *o++ = v > 0 ? '+' : '-'; o = num(o, v < 0 ? -v : v); o = put(o, "\xC2\xB0 "); put(o, words(s.wmo)); }
   text(kInfoFont, t, 86, 4);
 }
 void scenePalette(const State& s, uint16_t out[16]) {
-  for (int i = 0; i < 16; i++) out[i] = rgb(s, kPal[i][0], kPal[i][1], kPal[i][2]);
+  const Holiday h = activeHoliday(s); const int picture = pictureOf(h); const uint8_t* own = picture >= 0 ? kPictures[picture].colours : h == HOLIDAY_SABERS ? kSaberColours : h == HOLIDAY_GLOBE ? kGlobeColours : nullptr;
+  for (int i = 0; i < 16; i++) {
+    if (!own || !i) { out[i] = rgb(s, kPal[i][0], kPal[i][1], kPal[i][2]); continue; }
+    out[i] = rgb(s, own[i * 3 - 3], own[i * 3 - 2], own[i * 3 - 1]);
+  }
 }
 void clockPalette(const State& s, uint16_t out[16]) {
   bool cold = s.wmo != kNoWeather && s.temp <= 0; out[0] = 0;

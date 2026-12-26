@@ -28,11 +28,64 @@ static constexpr int32_t MAX_OFFSET = 14 * 3600;
 static constexpr int DAY_MINUTES = 1440;
 static constexpr int DAY_SECONDS = 86400;
 
+/**
+ * @brief Read one date and what separates it from the next one. Returns nullptr when it is not a date.
+ */
+static auto readDate(const char* text, int& month, int& day) -> const char* {
+    static constexpr uint8_t DAYS[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const auto number = [&text]() {
+        int value = 0;
+        int digits = 0;
+        for (; *text >= '0' && *text <= '9' && digits < 3; text++, digits++) {
+            value = value * 10 + *text - '0';
+        }
+        return digits == 1 || digits == 2 ? value : 0;
+    };
+
+    day = number();
+    if (*text++ != '.') {
+        return nullptr;
+    }
+    month = number();
+    if (month < 1 || month > 12 || day < 1 || day > DAYS[month - 1] || (*text != '\0' && *text != ',' && *text != ' ')) {
+        return nullptr;
+    }
+    while (*text == ',' || *text == ' ') {
+        text++;
+    }
+
+    return text;
+}
+
+auto datesValid(const char* text) -> bool {
+    int month = 0;
+    int day = 0;
+    while (text != nullptr && *text != '\0') {
+        text = readDate(text, month, day);
+    }
+
+    return text != nullptr;
+}
+
+auto datesContain(const char* text, int month, int day) -> bool {
+    int m = 0;
+    int d = 0;
+    while (text != nullptr && *text != '\0') {
+        text = readDate(text, m, d);
+        if (text != nullptr && m == month && d == day) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 auto ClockSettings::valid() const -> bool {
     return std::isfinite(lat) && std::isfinite(lon) && std::fabs(lat) <= 90 && std::fabs(lon) <= 180 &&
            utcOffset >= -MAX_OFFSET && utcOffset <= MAX_OFFSET && nightStart < DAY_MINUTES && nightEnd < DAY_MINUTES &&
            nightLevel >= 5 && nightLevel <= 100 &&
-           nightLight >= 10 && nightLight <= 100 && dayLight >= 10 && dayLight <= 100 && warmth <= 100 && std::strlen(place) < PLACE_SIZE;
+           nightLight >= 10 && nightLight <= 100 && dayLight >= 10 && dayLight <= 100 && warmth <= 100 && std::strlen(place) < PLACE_SIZE &&
+           easter >= 1 && easter <= 3 && std::strlen(dates) < DATES_SIZE && datesValid(dates);
 }
 
 auto parseWeather(const char* json, size_t length, Weather& out) -> bool {
@@ -94,6 +147,12 @@ auto parseSettings(const char* json, size_t length, ClockSettings& out) -> bool 
     read.warmth = doc["warmth"] | read.warmth;
     read.h12 = doc["h12"] | read.h12;
     read.holidays = doc["holidays"] | read.holidays;
+    read.easter = doc["easter"] | read.easter;
+    const char* dates = doc["dates"] | "";
+    if (std::strlen(dates) >= ClockSettings::DATES_SIZE) {
+        return false;
+    }
+    std::strcpy(read.dates, dates);
 
     if (!read.valid()) {
         return false;
