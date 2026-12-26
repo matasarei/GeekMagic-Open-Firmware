@@ -1,4 +1,5 @@
 #include "life.h"
+#include "feed.h"
 #ifdef __xtensa__
 #pragma GCC optimize("O2")                       // smooth light for every pixel
 #endif
@@ -65,6 +66,7 @@ void lifeColours(Life& l, uint8_t level) {
 void lifeLine(const Life& l, int y, uint16_t* out) {
   const int part = y % kLifeCell, row = y / kLifeCell * kLifeN; const uint8_t* far = kFar[part < 4 ? 3 - part : part - 4];
   for (int x = 0; x < kLifeN; x++, out += kLifeCell) {
+    feedScreen();
     const uint16_t* colours = l.colours[l.tone[row + x]]; const int part8 = l.size[row + x], size = part8 * part8 * (765 - 2 * part8) >> 16, edge = size > 2 ? (size * 38 >> 8) + 32 : 0, bright = size * 32 / 255;      // starts and stops gently
     for (int i = 0; i < 4; i++) { int c = (edge - far[i]) * 2; c = c < 0 ? 0 : c > 31 ? 31 : c; c = c * bright >> 5; out[4 + i] = out[3 - i] = colours[c]; }
   }

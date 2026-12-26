@@ -23,6 +23,7 @@
 #include <ESP8266WiFi.h>
 #include <LittleFS.h>
 #include <Logger.h>
+#include <feed.h>
 #include <fire.h>
 #include <life.h>
 #include <matrix.h>
@@ -32,6 +33,7 @@
 #include <ctime>
 
 #include "display/DisplayManager.h"
+#include "display/ScreenFeed.h"
 #include "wireless/WiFiManager.h"
 
 extern WiFiManager* wifiManager;
@@ -67,6 +69,7 @@ static constexpr uint8_t FRAMES_PER_LIGHT_STEP = 2;
 static ClockSettings config;
 
 static uint8_t* buffer = nullptr;
+alignas(4) static uint16_t lines[2][kW];  // one is being sent while the other is being drawn
 static bool redraw = true;
 static uint32_t lastFrameMs = 0;
 static uint32_t pauseStartMs = 0;
@@ -257,23 +260,27 @@ static void updateWeather(uint8_t hour) {
  * @brief Send one half of the screen, turning colour numbers into colours line by line
  */
 static void push(int16_t top, const uint16_t palette[16]) {
-    alignas(4) uint16_t line[kW];
     auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
     const uint8_t* from = buffer;
 
     gfx->startWrite();
     gfx->writeAddrWindow(0, top, kW, kZoneH);
     for (int y = 0; y < kZoneH; y++) {
+        uint16_t* line = lines[y & 1];
         for (int x = 0; x < kW; x += 2) {
             const uint8_t pair = *from++;
             line[x] = palette[pair & 0x0F];
             line[x + 1] = palette[pair >> 4];
+            if (x % 16 == 0) {
+                feedScreen();
+            }
         }
-        gfx->writePixels(line, kW);
+        ScreenFeed::start(line);
         if (y % LINES_PER_YIELD == LINES_PER_YIELD - 1) {
             yield();  // Wi-Fi must get a turn every few milliseconds
         }
     }
+    ScreenFeed::finish();
     gfx->endWrite();
 }
 
@@ -343,22 +350,24 @@ static void drawMatrix(uint32_t elapsed, bool changed) {
  */
 template <typename LineMaker>
 static void pushLines(LineMaker make, int first = 0, int step = 1) {
-    alignas(4) uint16_t line[kW];
     auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
     gfx->startWrite();
     if (step == 1) {
         gfx->writeAddrWindow(0, 0, kW, kW);
     }
     for (int y = first, count = 1; y < kW; y += step, count++) {
+        uint16_t* line = lines[count & 1];
         make(y, line);
         if (step != 1) {
+            ScreenFeed::finish();
             gfx->writeAddrWindow(0, y, kW, 1);
         }
-        gfx->writePixels(line, kW);
+        ScreenFeed::start(line);
         if (count % LINES_PER_YIELD == 0) {
             yield();
         }
     }
+    ScreenFeed::finish();
     gfx->endWrite();
 }
 

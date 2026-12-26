@@ -1,4 +1,5 @@
 #include "fire.h"
+#include "feed.h"
 
 namespace {
 const int kBase = 78, kTall = 74;                     // grid row where the flame stands, and its greatest height
@@ -74,9 +75,9 @@ void fireLine(const Fire& f, int y, uint16_t* out) {
   for (int x = 0; x < n; x++) {
     int k = x < n - 1 ? x + 1 : x, right = a[k] * (3 - down) + b[k] * down;
     *p++ = left * 171 >> 9; *p++ = (left * 2 + right) * 57 >> 9; *p++ = (left + right * 2) * 57 >> 9;
-    left = right;
+    left = right; if (x % 8 == 0) feedScreen();
   }
-  for (int x = 0; x < kFireW; x++) out[x] = f.colours[hot[x]];
+  for (int x = 0; x < kFireW; x++) { out[x] = f.colours[hot[x]]; if (x % 16 == 0) feedScreen(); }
   for (const Spark& s : f.sparks) {
     int sx = s.x >> 8, sy = s.y >> 8; if (s.life <= 0 || y < sy || y > sy + 1 || sx < 0 || sx > kFireW - 2 || hot[sx] > 90) continue;
     int hot = s.life > 600 ? 255 : 60 + s.life * 195 / 600; out[sx] = out[sx + 1] = rgb(hot, hot * 5 / 9, hot / 8, f.level);

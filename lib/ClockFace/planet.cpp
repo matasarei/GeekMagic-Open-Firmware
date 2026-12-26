@@ -1,4 +1,5 @@
 #include "planet.h"
+#include "feed.h"
 #ifdef __xtensa__
 #pragma GCC optimize("O2")                       // the globe needs every bit of speed
 #endif
@@ -108,6 +109,7 @@ void planetLine(const Planet& p, int line, uint16_t* out) {
   }
   Place next = place(p, -half, y);
   for (int x = -half; x <= half; x += 2) {              // two pixels share the light and the clouds
+    if (!(x & 6)) feedScreen();
     const Place here = next; next = place(p, x + 2 > half ? half : x + 2, y);
     const int z = p.depth[(globe - x * x - yy) * (1024 * 1024 / globe) >> 10];
     int cloud = (look<4>(p.clouds, here.lon + turn + p.drift, here.lat) - 140) * 5; cloud = cloud < 0 ? 0 : cloud > 190 ? 190 : cloud;
