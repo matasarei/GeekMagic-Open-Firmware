@@ -23,6 +23,7 @@
 #include <LittleFS.h>
 #include <Logger.h>
 #include <fire.h>
+#include <life.h>
 #include <matrix.h>
 #include <planet.h>
 #include <scene.h>
@@ -377,6 +378,22 @@ static void drawFire(uint32_t elapsed, bool changed) {
     pushLines([&fire](int y, uint16_t* line) { fireLine(fire, y, line); });
 }
 
+static void drawLife(uint32_t elapsed, bool changed) {
+    static_assert(sizeof(Life) <= kBufBytes && kLifeW == kW, "the world must fit into the picture buffer");
+    auto& life = *reinterpret_cast<Life*>(buffer);
+    if (!demoReady) {
+        lifeReset(life, micros());
+        demoReady = true;
+        changed = true;
+    }
+    if (changed) {
+        lifeColours(life, level);
+    }
+    lifeStep(life, elapsed);
+
+    pushLines([&life](int y, uint16_t* line) { lifeLine(life, y, line); });
+}
+
 static void drawPlanet(uint32_t elapsed, time_t now) {
     static_assert(sizeof(Planet) <= kBufBytes && kPlanetW == kW, "the planet must fit into the picture buffer");
     auto& planet = *reinterpret_cast<Planet*>(buffer);
@@ -437,6 +454,8 @@ static void drawDemo(time_t now) {
         drawFire(elapsed, changed);
     } else if (demo == ClockApp::DEMO_PLANET) {
         drawPlanet(elapsed, now);
+    } else if (demo == ClockApp::DEMO_LIFE) {
+        drawLife(elapsed, changed);
     } else {
         drawMatrix(elapsed, changed);
     }
