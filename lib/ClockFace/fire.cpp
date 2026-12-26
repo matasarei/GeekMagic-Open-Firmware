@@ -41,7 +41,17 @@ void drawFlame(Fire& f) {
   for (int x = 0; x < n; x++) f.heat[n * n + x] = 0;
 }
 void light(Fire& f, Spark& s) {
-  s.x = (60 + rnd(f, 120)) * 256; s.y = (120 + rnd(f, 80)) * 256; s.vx = (int)rnd(f, 13) - 6; s.vy = -(12 + (int)rnd(f, 14)); s.life = 700 + rnd(f, 1300);
+  s.x = (60 + rnd(f, 120)) * 256; s.y = (120 + rnd(f, 80)) * 256; s.vx = (int)rnd(f, 13) - 6; s.vy = -(12 + (int)rnd(f, 14)); s.life = 1000 + rnd(f, 1500);
+}
+void shoot(Fire& f, Shot& s) {                         // up and mostly outwards, from inside the flame
+  const int side = (int)rnd(f, 91) - 45;
+  s.x = (120 + side) * 256; s.y = (95 + rnd(f, 85)) * 256; s.vx = side / 2 + (int)rnd(f, 31) - 15; s.vy = -(40 + (int)rnd(f, 40)); s.life = 600 + rnd(f, 800); s.free = false;
+}
+void leave(const Fire& f, Shot& s) {                   // free when no bright flame is around it or above it
+  const int x = s.x >> 8; int row = s.y < 0 ? -1 : (s.y >> 8) / kFireScale;
+  if (s.free || x < 0 || x >= kFireW) return;
+  while (row >= 0 && f.heat[row * kFireGrid + x / kFireScale] <= 110) row--;
+  s.free = row < 0;
 }
 }  // namespace
 
@@ -49,6 +59,7 @@ void fireReset(Fire& f, uint32_t seed) {
   f.noise = seed | 1; f.ms = rnd(f, 1u << 20); f.age = 0;
   for (uint8_t& c : f.lattice) c = rnd(f, 256);
   for (Spark& s : f.sparks) { light(f, s); s.life = -(int)rnd(f, 3000); }
+  for (Shot& s : f.shots) { shoot(f, s); s.life = -(int)(500 + rnd(f, 6000)); }
   drawFlame(f);
 }
 void fireStep(Fire& f, uint32_t ms) {
@@ -59,6 +70,16 @@ void fireStep(Fire& f, uint32_t ms) {
     if (waiting) { if (s.life > 0) light(f, s); continue; }
     if (s.life <= 0) { s.life = -(int)(200 + rnd(f, 2600)); continue; }
     s.vx += (int)rnd(f, 5) - 2; s.x += s.vx * (int)ms; s.y += s.vy * (int)ms;
+  }
+  for (Shot& s : f.shots) {
+    const bool waiting = s.life <= 0; s.life += waiting ? (int)ms : -(int)ms;
+    if (waiting) {
+      if (s.life <= 0) continue;
+      shoot(f, s);
+      continue;
+    }
+    if (s.life <= 0) { s.life = -(int)(2000 + rnd(f, 6000)); continue; }
+    s.vx += (int)rnd(f, 7) - 3; s.x += s.vx * (int)ms; s.y += s.vy * (int)ms; leave(f, s);
   }
   drawFlame(f);
 }
@@ -78,8 +99,21 @@ void fireLine(const Fire& f, int y, uint16_t* out) {
     left = right; if (x % 8 == 0) feedScreen();
   }
   for (int x = 0; x < kFireW; x++) { out[x] = f.colours[hot[x]]; if (x % 16 == 0) feedScreen(); }
-  for (const Spark& s : f.sparks) {
-    int sx = s.x >> 8, sy = s.y >> 8; if (s.life <= 0 || y < sy || y > sy + 1 || sx < 0 || sx > kFireW - 2 || hot[sx] > 90) continue;
-    int hot = s.life > 600 ? 255 : 60 + s.life * 195 / 600; out[sx] = out[sx + 1] = rgb(hot, hot * 5 / 9, hot / 8, f.level);
+  const uint16_t core = rgb(255, 240, 165, f.level), edge = rgb(255, 150, 30, f.level);
+  for (const Spark& s : f.sparks) {                    // round, with a bright core; they shrink at the end, dark ones cannot be seen
+    if (s.life <= 0) continue;
+    const int size = s.life > 600 ? 4 : s.life > 200 ? 3 : 2, sx = s.x >> 8, down = y - (s.y >> 8);
+    if (down < -size || down > size) continue;
+    if (sx < 0 || sx >= kFireW || s.y < 0 || f.heat[(s.y >> 8) / kFireScale * n + sx / kFireScale] > 110) continue;      // inside the flame
+    for (int side = -size; side <= size; side++) {
+      const int x = sx + side, far = side * side + down * down;
+      if (x < 0 || x >= kFireW || far > size * size + 1) continue;
+      out[x] = far <= (size - 1) * (size - 1) - 1 ? core : edge;
+    }
+  }
+  for (const Shot& s : f.shots) {                      // thin, along the way it flies
+    const int down = y - (s.y >> 8); if (s.life <= 0 || !s.free || down < 0 || down >= kShotH) continue;
+    const int x = (s.x + down * s.vx * 256 / s.vy) >> 8;
+    for (int i = x; i < x + kShotW; i++) if (i >= 0 && i < kFireW && hot[i] <= 110) out[i] = core;
   }
 }

@@ -3,13 +3,15 @@
 #pragma once
 #include <stdint.h>
 
-const int kFireGrid = 80, kFireScale = 3, kFireW = kFireGrid * kFireScale, kSparks = 14;
+const int kFireGrid = 80, kFireScale = 3, kFireW = kFireGrid * kFireScale, kSparks = 7, kShots = 4, kShotW = 3, kShotH = 10;
 struct Spark { int32_t x, y; int16_t vx, vy; int16_t life; };      // 1/256 pixels, 1/256 pixels per ms, ms
+struct Shot : Spark { bool free; };                                 // a fast thin one; free: has left the flame, so it can be seen
 struct Fire {
   uint16_t colours[256];
   uint32_t noise, ms, age;
   uint8_t level;
   Spark sparks[kSparks];
+  Shot shots[kShots];
   uint8_t lattice[32 * 32];
   uint8_t heat[(kFireGrid + 1) * kFireGrid];
 };
