@@ -36,6 +36,9 @@ class UpdatePage {
      */
     static void registerRoutes(ESP8266WebServer& server, bool atRoot);
 
+    /** Ask for the API token as a password once one is set. Rescue mode stays open: its network has a password. */
+    static bool allowed(ESP8266WebServer& server);
+
     static void handleUpload(ESP8266WebServer& server);
     static void handleUploadDone(ESP8266WebServer& server);
 };

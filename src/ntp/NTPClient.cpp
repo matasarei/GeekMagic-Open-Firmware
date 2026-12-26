@@ -19,8 +19,7 @@
 
 #include "ntp/NTPClient.h"
 #include <ctime>
-#include <array>
-#include <lwip/apps/sntp.h>
+#include <coredecls.h>
 #include <Logger.h>
 #include <wireless/WiFiManager.h>
 #include "config/ConfigManager.h"
@@ -38,36 +37,6 @@ static constexpr const char* DEFAULT_NTP_SERVER1 = "pool.ntp.org";
  * @brief miliseconds per second
  */
 static constexpr unsigned long MILLIS_PER_SECOND = 1000UL;
-
-/**
- * @brief Default NTP timeout in milliseconds
- */
-static constexpr unsigned long DEFAULT_NTP_TIMEOUT_MS = 10000UL;
-
-/**
- * @brief Poll delay in milliseconds
- */
-static constexpr unsigned long POLL_DELAY_MS = 200UL;
-
-/**
- * @brief Retry base delay in milliseconds
- */
-static constexpr unsigned long RETRY_BASE_DELAY_MS = 500UL;
-
-/**
- * @brief Reasonable epoch time to 2020/09/13
- */
-static constexpr time_t REASONABLE_EPOCH = 1600000000UL;
-
-/**
- * @brief Status buffer size
- */
-static constexpr size_t STATUS_BUFFER_SIZE = 64U;
-
-/**
- * @brief Year base for struct tm
- */
-static constexpr int TM_YEAR_BASE = 1900;
 
 NTPClient::NTPClient() = default;
 
@@ -126,71 +95,25 @@ auto NTPClient::syncNow() -> bool {
 }
 
 /**
- * @brief Perform the NTP synchronization
+ * @brief Ask the time servers, without waiting for the answer
  *
- * @return void
+ * The SNTP service keeps running and asks again every hour. It used to be stopped as soon as the clock had any time,
+ * so every sync after the first one ended before the answer came and the clock drifted.
  */
 void NTPClient::performSync() {
-    Logger::info("Starting NTP sync...", TAG);
+    const char* srv = configManager.getNtpServer();
 
-    int attempt = 0;
-    time_t now = 0;
+    settimeofday_cb([this]() {
+        _lastSync = time(nullptr);
+        _lastOk = true;
+        _lastStatus = "synced";
+    });
 
-    while (attempt < _maxRetries) {
-        attempt++;
-        const char* srv = configManager.getNtpServer();
-        const char* server1 = (srv != nullptr && srv[0] != '\0') ? srv : DEFAULT_NTP_SERVER1;
-        const char* server2 = (srv != nullptr && srv[0] != '\0') ? DEFAULT_NTP_SERVER1 : nullptr;
-
-        if (server2 != nullptr) {
-            configTime(0, 0, server1, server2);
-        } else {
-            configTime(0, 0, server1);
-        }
-
-        unsigned long start = millis();
-        const unsigned long timeoutMs = DEFAULT_NTP_TIMEOUT_MS;
-
-        while ((millis() - start) < timeoutMs) {
-            now = time(nullptr);
-
-            if (now > REASONABLE_EPOCH) {
-                break;
-            }
-
-            delay(static_cast<unsigned long>(POLL_DELAY_MS));
-        }
-
-        if (now > REASONABLE_EPOCH) {
-            _lastSync = now;
-            _lastOk = true;
-            std::array<char, STATUS_BUFFER_SIZE> buf;
-            struct tm* tm_info = localtime(&now);
-
-            snprintf(buf.data(), buf.size(), "Synced: %04d-%02d-%02d %02d:%02d:%02d", tm_info->tm_year + TM_YEAR_BASE,
-                     tm_info->tm_mon + 1, tm_info->tm_mday, tm_info->tm_hour, tm_info->tm_min, tm_info->tm_sec);
-            _lastStatus = buf.data();
-
-            Logger::info(_lastStatus.c_str(), TAG);
-
-            sntp_stop();
-
-            return;
-        }
-
-        std::array<char, STATUS_BUFFER_SIZE> retryBuf;
-        snprintf(retryBuf.data(), retryBuf.size(), "NTP sync attempt %d failed", attempt);
-        Logger::warn(retryBuf.data(), TAG);
-
-        delay(static_cast<unsigned long>(RETRY_BASE_DELAY_MS) * static_cast<unsigned long>(attempt));
+    if (srv != nullptr && srv[0] != '\0') {
+        configTime(0, 0, srv, DEFAULT_NTP_SERVER1);
+    } else {
+        configTime(0, 0, DEFAULT_NTP_SERVER1);
     }
-
-    _lastOk = false;
-    _lastStatus = "sync failed";
-
-    sntp_stop();
-
-    Logger::error("NTP sync failed after retries", TAG);
 }
 
 /**

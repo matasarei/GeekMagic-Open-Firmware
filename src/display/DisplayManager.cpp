@@ -25,6 +25,7 @@
 
 #include "project_version.h"
 #include "display/DisplayManager.h"
+#include "clock/ClockApp.h"
 #include "config/ConfigManager.h"
 #include "display/Gif.h"
 
@@ -656,6 +657,8 @@ void DisplayManager::drawLoadingBar(float progress, int yPos, int barWidth, int 
  * @return true if played successfully, false on error
  */
 auto DisplayManager::playGifFullScreen(const String& path, uint32_t timeMs) -> bool {
+    ClockApp::releaseMemory();  // there is no room for the decoder and the clock face at once
+
     if (g_gif == nullptr) {
         g_gif = new Gif();
         if (g_gif == nullptr) {
@@ -712,6 +715,9 @@ auto DisplayManager::stopGif() -> bool {
 
     return true;
 }
+
+auto DisplayManager::isGifPlaying() -> bool { return g_gif != nullptr && g_gif->isPlaying(); }
+
 /**
  * @brief Update the GIF decoder (should be called regularly in loop)
  *
@@ -729,3 +735,28 @@ auto DisplayManager::update() -> void {
  * @return void
  */
 auto DisplayManager::clearScreen() -> void { g_lcd.fillScreen(LCD_BLACK); }
+
+/**
+ * @brief Dim the backlight
+ *
+ * The usual 1,000 switches a second make power adapters whine, so this runs above hearing range. Do not use the
+ * sigma-delta source of the chip here: it is silent too, but on the test clock it cut the Wi-Fi off at random.
+ */
+auto DisplayManager::setBacklight(uint8_t percent, uint32_t hertz) -> void {
+    static constexpr uint8_t FULL = 100;
+    static uint8_t current = FULL;
+    static uint32_t currentHertz = 0;
+
+    if (percent == 0 || percent > FULL || (percent == current && (percent == FULL || hertz == currentHertz))) {
+        return;
+    }
+    if (percent == FULL) {
+        lcdBacklightOn();  // steady light, this also stops the switching
+    } else {
+        analogWriteRange(FULL);
+        analogWriteFreq(hertz);
+        analogWrite(LCD_BACKLIGHT_GPIO, LCD_BACKLIGHT_ACTIVE_LOW ? FULL - percent : percent);
+    }
+    current = percent;
+    currentHertz = hertz;
+}

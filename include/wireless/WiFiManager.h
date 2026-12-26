@@ -35,6 +35,15 @@ class WiFiManager {
     static void scanNetworks(JsonArray& out);
     bool connectToNetwork(const char* ssid, const char* pass, uint32_t timeoutMs = 10000);
     static bool isConnected();
+
+    /** Bring a lost connection back. Call it often. */
+    void loop();
+
+    /** How often the connection was lost since the start, and the SDK's reason for the last time. */
+    static uint32_t dropCount();
+    static int lastDropReason();
+    /** Why the clock is not on the home network, empty when it is. */
+    const char* problem() const;
     static String getConnectedSSID();
 
    private:
@@ -43,6 +52,10 @@ class WiFiManager {
     const char* _apSsid;
     const char* _apPass;
     bool _apMode = false;
+    const char* _problem = "";
+    WiFiEventHandler _onDrop;
+    uint32_t _lastSeenMs = 0;
+    uint32_t _lastTryMs = 0;
 };
 
 #endif  // WIFI_MANAGER_H

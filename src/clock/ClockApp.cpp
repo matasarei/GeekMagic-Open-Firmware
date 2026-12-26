@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * GeekMagic Open Firmware
+ * Copyright (C) 2026 Times-Z
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "clock/ClockApp.h"
+
+#include <ESP8266WiFi.h>
+#include <LittleFS.h>
+#include <Logger.h>
+#include <scene.h>
+
+#include <ctime>
+
+#include "display/DisplayManager.h"
+#include "wireless/WiFiManager.h"
+
+extern WiFiManager* wifiManager;
+extern const char* AP_SSID;
+extern const char* AP_PASSWORD;
+
+static constexpr const char* TAG = "Clock";
+static constexpr const char* FILE_NAME = "/crystal-clock.json";
+static constexpr const char* TEMP_NAME = "/crystal-clock.new";
+static constexpr const char* WEATHER_HOST = "api.open-meteo.com";
+static constexpr uint16_t HTTP_PORT = 80;
+static constexpr size_t MAX_SETTINGS_BYTES = 512;
+static constexpr size_t MAX_ANSWER_BYTES = 2048;
+
+static constexpr uint32_t FRAME_MS = 50;
+static constexpr uint32_t REST_MS = 12;        // free time after each frame for Wi-Fi and the settings page
+static constexpr int LINES_PER_YIELD = 24;
+static constexpr uint32_t PREVIEW_MS = 20000;
+static constexpr uint32_t BRIGHTNESS_PREVIEW_MS = 8000;
+static constexpr uint32_t WEATHER_EVERY_MS = 600000;
+static constexpr uint32_t WEATHER_RETRY_MS = 60000;
+static constexpr uint32_t WEATHER_TIMEOUT_MS = 8000;
+static constexpr uint32_t WEATHER_CONNECT_MS = 2000;
+static constexpr uint32_t WEATHER_TOO_OLD_MS = 3UL * 3600UL * 1000UL;
+static constexpr uint32_t MEASURE_MS = 10000;
+static constexpr time_t REASONABLE_EPOCH = 1600000000;
+static constexpr uint8_t FULL_LEVEL = 255;
+static constexpr uint8_t FADE_STEP = 2;
+static constexpr uint8_t FULL_LIGHT = 100;
+static constexpr uint8_t NIGHT_WARMTH = 50;
+static constexpr uint8_t FRAMES_PER_LIGHT_STEP = 2;
+
+static ClockSettings config;
+
+static uint8_t* buffer = nullptr;
+static bool redraw = true;
+static uint32_t lastFrameMs = 0;
+static uint32_t pauseStartMs = 0;
+static uint32_t pauseMs = 0;
+static uint8_t level = FULL_LEVEL;
+static uint8_t light = FULL_LIGHT;
+static uint8_t lightWait = 0;
+static String shownMessage;
+static uint32_t worstMicros = 0;
+static uint32_t reportedMicros = 0;
+static uint32_t measureStartMs = 0;
+
+static WiFiClient client;
+static String answer;
+static Weather weather;
+static bool hasWeather = false;
+static bool fetching = false;
+static uint32_t fetchStartMs = 0;
+static uint32_t nextFetchMs = 0;
+static uint32_t weatherMs = 0;
+static uint8_t fetchHour = 0;
+static const char* problem = "";
+
+struct Preview {
+    const char* name;
+    Holiday holiday;
+    uint8_t code;
+};
+static constexpr Preview PREVIEWS[] = {
+    {"tree", HOLIDAY_TREE, 0}, {"fireworks", HOLIDAY_FIREWORKS, 0}, {"clear", HOLIDAY_OFF, 0},
+    {"clouds", HOLIDAY_OFF, 2}, {"rain", HOLIDAY_OFF, 63},          {"snow", HOLIDAY_OFF, 73},
+    {"fog", HOLIDAY_OFF, 45},   {"storm", HOLIDAY_OFF, 95},
+};
+static constexpr Preview BRIGHTNESS_PREVIEW = {"now", HOLIDAY_AUTO, 0};  // the real scene, only the brightness changes
+static const Preview* previewScene = nullptr;
+static bool previewNight = false;
+static uint8_t previewLevel = 0;
+static uint8_t previewLight = 0;
+static uint8_t previewWarmth = 0;
+static uint32_t previewHertz = DisplayManager::BACKLIGHT_HZ;
+static uint32_t previewStartMs = 0;
+
+static auto writeSettings(const ClockSettings& s) -> bool {
+    JsonDocument doc;
+    doc["place"] = s.place;
+    doc["lat"] = s.lat;
+    doc["lon"] = s.lon;
+    doc["utcOffset"] = s.utcOffset;
+    doc["nightStart"] = s.nightStart;
+    doc["nightEnd"] = s.nightEnd;
+    doc["nightLevel"] = s.nightLevel;
+    doc["nightLight"] = s.nightLight;
+    doc["dayLight"] = s.dayLight;
+    doc["warmth"] = s.warmth;
+    doc["h12"] = s.h12;
+    doc["holidays"] = s.holidays;
+
+    // Write a new file and swap it in, so a power cut cannot leave half a file
+    File file = LittleFS.open(TEMP_NAME, "w");
+    if (!file) {
+        return false;
+    }
+    const size_t expected = measureJson(doc);
+    const bool written = serializeJson(doc, file) == expected;
+    file.close();
+
+    return written && LittleFS.rename(TEMP_NAME, FILE_NAME);
+}
+
+static void readSettings() {
+    File file = LittleFS.open(FILE_NAME, "r");
+    if (!file) {
+        return;
+    }
+
+    const size_t size = file.size();
+    if (size > 0 && size <= MAX_SETTINGS_BYTES) {
+        char text[MAX_SETTINGS_BYTES];
+        const size_t got = file.readBytes(text, size);
+        if (!parseSettings(text, got, config)) {
+            Logger::warn("The settings file is damaged, using the defaults", TAG);
+        }
+    }
+    file.close();
+}
+
+static void finishFetch(const char* error) {
+    client.stop();
+    answer = String();
+    fetching = false;
+    problem = error;
+    nextFetchMs = millis() + (error[0] == '\0' ? WEATHER_EVERY_MS : WEATHER_RETRY_MS);
+
+    if (error[0] != '\0') {
+        Logger::warn(error, TAG);
+    }
+}
+
+static void readAnswer() {
+    if (!answer.startsWith("HTTP/1.1 200") && !answer.startsWith("HTTP/1.0 200")) {
+        finishFetch("The weather service refused the request");
+        return;
+    }
+
+    const int body = answer.indexOf("\r\n\r\n");
+    Weather fresh;
+    if (body < 0 || !parseWeather(answer.c_str() + body + 4, answer.length() - body - 4, fresh)) {
+        finishFetch("The weather answer makes no sense");
+        return;
+    }
+
+    weather = fresh;
+    hasWeather = true;
+    weatherMs = millis();
+
+    if (config.utcOffset != fresh.utcOffset) {  // twice a year, so flash wear does not matter
+        config.utcOffset = fresh.utcOffset;
+        writeSettings(config);
+    }
+    finishFetch("");
+}
+
+/**
+ * @brief Fetch the weather bit by bit between frames. Only opening the connection makes the picture wait.
+ */
+static void updateWeather(uint8_t hour) {
+    const uint32_t now = millis();
+
+    if (hasWeather && now - weatherMs > WEATHER_TOO_OLD_MS) {
+        hasWeather = false;
+    }
+
+    if (!fetching) {
+        // A new hour may be a change to or from summer time, so do not wait for the usual ten minutes
+        const bool newHour = hasWeather && hour != fetchHour && problem[0] == '\0';
+        if (!config.hasPlace() || (static_cast<int32_t>(now - nextFetchMs) < 0 && !newHour)) {
+            return;
+        }
+
+        fetchHour = hour;
+        client.setTimeout(WEATHER_CONNECT_MS);
+        if (!client.connect(WEATHER_HOST, HTTP_PORT)) {
+            finishFetch("The weather service does not answer");
+            return;
+        }
+
+        String request = F("GET /v1/forecast?latitude=");
+        request += String(config.lat, 4);
+        request += F("&longitude=");
+        request += String(config.lon, 4);
+        request += F("&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto HTTP/1.0\r\nHost: ");
+        request += WEATHER_HOST;
+        request += F("\r\nUser-Agent: crystal-clock\r\nConnection: close\r\n\r\n");
+        client.print(request);
+        answer.reserve(1024);
+        fetching = true;
+        fetchStartMs = millis();
+        return;
+    }
+
+    char chunk[129];
+    while (client.available() > 0) {
+        const int got = client.read(reinterpret_cast<uint8_t*>(chunk), sizeof(chunk) - 1);
+        if (got <= 0) {
+            break;
+        }
+        chunk[got] = '\0';
+        answer += chunk;
+        if (answer.length() > MAX_ANSWER_BYTES) {
+            finishFetch("The weather answer is too long");
+            return;
+        }
+    }
+
+    if (!client.connected() && client.available() == 0) {
+        readAnswer();
+    } else if (now - fetchStartMs > WEATHER_TIMEOUT_MS) {
+        finishFetch("The weather service is too slow");
+    }
+}
+
+/**
+ * @brief Send one half of the screen, turning colour numbers into colours line by line
+ */
+static void push(int16_t top, const uint16_t palette[16]) {
+    alignas(4) uint16_t line[kW];
+    auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
+    const uint8_t* from = buffer;
+
+    gfx->startWrite();
+    gfx->writeAddrWindow(0, top, kW, kZoneH);
+    for (int y = 0; y < kZoneH; y++) {
+        for (int x = 0; x < kW; x += 2) {
+            const uint8_t pair = *from++;
+            line[x] = palette[pair & 0x0F];
+            line[x + 1] = palette[pair >> 4];
+        }
+        gfx->writePixels(line, kW);
+        if (y % LINES_PER_YIELD == LINES_PER_YIELD - 1) {
+            yield();  // Wi-Fi must get a turn every few milliseconds
+        }
+    }
+    gfx->endWrite();
+}
+
+static void showMessage(const String& text) {
+    if (!redraw && text == shownMessage) {
+        return;
+    }
+
+    DisplayManager::clearScreen();
+    DisplayManager::drawTextWrapped(10, 30, text, 2, LCD_WHITE, LCD_BLACK, false);
+    shownMessage = text;
+    redraw = false;
+}
+
+static auto messageInsteadOfClock(time_t now) -> String {
+    if (wifiManager != nullptr && wifiManager->isApMode()) {
+        String text = wifiManager->problem();
+        text += F("\n\nJoin this Wi-Fi:\n");
+        text += AP_SSID;
+        text += F("\nPassword:\n");
+        text += AP_PASSWORD;
+        text += F("\nThen open\n192.168.4.1");
+        return text;
+    }
+    if (!config.hasPlace()) {
+        return "Choose your city.\n\nOpen in a browser:\n" + WiFi.localIP().toString();
+    }
+    if (now < REASONABLE_EPOCH) {
+        return "Getting the time\n\n" + WiFi.localIP().toString();
+    }
+
+    return "";
+}
+
+static void drawFrame(time_t now) {
+    const LocalTime local = localTime(now, config.utcOffset);
+    const uint32_t ms = millis();
+    bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
+
+    State s{};
+    s.ms = ms;
+    s.year = local.year;
+    s.month = local.month;
+    s.day = local.day;
+    s.hour = local.hour;
+    s.minute = local.minute;
+    s.h12 = config.h12;
+    s.holiday = config.holidays ? HOLIDAY_AUTO : HOLIDAY_OFF;
+    s.wmo = hasWeather ? weather.code : kNoWeather;
+    s.temp = hasWeather ? weather.temp : 0;
+    s.wind = hasWeather ? weather.wind : 0;
+    s.isDay = hasWeather ? weather.isDay : !night;
+
+    const uint32_t previewMs = previewScene == &BRIGHTNESS_PREVIEW ? BRIGHTNESS_PREVIEW_MS : PREVIEW_MS;
+    if (previewScene != nullptr && ms - previewStartMs >= previewMs) {
+        previewScene = nullptr;
+        redraw = true;
+    }
+    uint8_t nightLevel = config.nightLevel;
+    uint8_t warmth = config.warmth;
+    uint8_t backlight = night ? config.nightLight : config.dayLight;
+    if (previewScene != nullptr) {
+        nightLevel = previewLevel;
+        backlight = previewLight;
+        warmth = previewWarmth;
+        night = previewNight;
+        if (previewScene != &BRIGHTNESS_PREVIEW) {
+            s.holiday = previewScene->holiday;
+            s.wmo = previewScene->code;
+            s.isDay = !previewNight;
+        }
+    }
+
+    const auto target = static_cast<uint8_t>(night ? FULL_LEVEL * nightLevel / 100 : FULL_LEVEL);
+    if (redraw || previewScene != nullptr) {
+        level = target;
+    } else if (level > target) {
+        level = level - target > FADE_STEP ? level - FADE_STEP : target;
+    } else if (level < target) {
+        level = target - level > FADE_STEP ? level + FADE_STEP : target;
+    }
+    s.level = level;
+
+    uint8_t lightTarget = FULL_LIGHT;
+    if (activeHoliday(s) != HOLIDAY_FIREWORKS) {
+        lightTarget = backlight;
+    }
+    if (redraw || previewScene != nullptr) {
+        light = lightTarget;
+    } else if (light != lightTarget && ++lightWait >= FRAMES_PER_LIGHT_STEP) {
+        lightWait = 0;
+        light += light < lightTarget ? 1 : -1;
+    }
+    DisplayManager::setBacklight(light, previewScene != nullptr ? previewHertz : DisplayManager::BACKLIGHT_HZ);
+
+    s.warmth = night ? max(warmth, NIGHT_WARMTH) : warmth;
+
+    uint16_t palette[16];
+    drawScene(s, buffer);
+    yield();
+    scenePalette(s, palette);
+    push(0, palette);
+
+    // The lower half changes rarely, so it is drawn only when something in it is different
+    static State shown;
+    static uint16_t shownPalette[16];
+    clockPalette(s, palette);
+    if (redraw || shown.minute != s.minute || shown.hour != s.hour || shown.day != s.day || shown.temp != s.temp ||
+        shown.wmo != s.wmo || shown.h12 != s.h12 || shown.ms / 8000 != s.ms / 8000 ||
+        memcmp(palette, shownPalette, sizeof(palette)) != 0) {
+        drawClock(s, buffer);
+        yield();
+        push(kZoneH, palette);
+        shown = s;
+        memcpy(shownPalette, palette, sizeof(palette));
+    }
+    redraw = false;
+}
+
+void ClockApp::begin() {
+    readSettings();
+    redraw = true;
+}
+
+void ClockApp::loop() {
+    if (DisplayManager::isGifPlaying()) {
+        redraw = true;
+        return;
+    }
+
+    const uint32_t started = millis();
+    if (pauseMs != 0) {
+        if (started - pauseStartMs < pauseMs) {
+            return;
+        }
+        pauseMs = 0;
+    }
+
+    const time_t now = time(nullptr);
+    if (WiFiManager::isConnected()) {
+        updateWeather(localTime(now, config.utcOffset).hour);
+    } else if (fetching) {
+        finishFetch("Wi-Fi is lost");
+    }
+
+    static uint32_t frameEndMs = 0;
+    if (started - lastFrameMs < FRAME_MS || started - frameEndMs < REST_MS) {
+        return;
+    }
+    lastFrameMs = started;
+
+    const String message = messageInsteadOfClock(now);
+    if (!message.isEmpty()) {
+        showMessage(message);
+        return;
+    }
+    if (!shownMessage.isEmpty()) {
+        shownMessage = "";
+        redraw = true;
+    }
+
+    if (buffer == nullptr) {
+        buffer = static_cast<uint8_t*>(malloc(kBufBytes));
+        redraw = true;
+        if (buffer == nullptr) {
+            showMessage("Not enough memory");
+            pause(PREVIEW_MS);
+            return;
+        }
+    }
+
+    const uint32_t before = micros();
+    drawFrame(now);
+    const uint32_t took = micros() - before;
+    frameEndMs = millis();
+    worstMicros = took > worstMicros ? took : worstMicros;
+    if (started - measureStartMs >= MEASURE_MS) {
+        reportedMicros = worstMicros;
+        worstMicros = 0;
+        measureStartMs = started;
+    }
+}
+
+void ClockApp::pause(uint32_t ms) {
+    pauseStartMs = millis();
+    pauseMs = ms;
+    redraw = true;
+}
+
+void ClockApp::releaseMemory() {
+    free(buffer);
+    buffer = nullptr;
+}
+
+auto ClockApp::preview(const String& name, bool night, uint8_t nightLevel, uint8_t backlight, uint8_t warmth,
+                       uint32_t hertz) -> bool {
+    const Preview* found = name == BRIGHTNESS_PREVIEW.name ? &BRIGHTNESS_PREVIEW : nullptr;
+    for (const Preview& scene : PREVIEWS) {
+        if (name == scene.name) {
+            found = &scene;
+        }
+    }
+    if (found == nullptr) {
+        return false;
+    }
+
+    previewScene = found;
+    previewNight = night;
+    previewLevel = nightLevel;
+    previewLight = backlight;
+    previewWarmth = warmth;
+    previewHertz = hertz;
+    previewStartMs = millis();
+    redraw = true;
+
+    return true;
+}
+
+auto ClockApp::settings() -> const ClockSettings& { return config; }
+
+auto ClockApp::saveSettings(const ClockSettings& changed) -> bool {
+    if (!changed.valid() || !writeSettings(changed)) {
+        return false;
+    }
+
+    const bool moved = changed.lat != config.lat || changed.lon != config.lon || !config.hasPlace();
+    config = changed;
+    redraw = true;
+
+    if (moved) {
+        if (fetching) {
+            finishFetch("");
+        }
+        hasWeather = false;
+        nextFetchMs = millis();
+    }
+
+    return true;
+}
+
+auto ClockApp::status() -> Status {
+    return {hasWeather, weather, (millis() - weatherMs) / 1000, problem, reportedMicros};
+}

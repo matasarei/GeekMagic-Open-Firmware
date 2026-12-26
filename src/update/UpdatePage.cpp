@@ -24,12 +24,15 @@
 #include <Logger.h>
 
 #include "boot/RescueMode.h"
+#include "clock/ClockApp.h"
 #include "config/ConfigManager.h"
 #include "display/DisplayManager.h"
 #include "project_version.h"
 #include "update/FirmwareCheck.h"
+#include "wireless/WiFiManager.h"
 
 extern ConfigManager configManager;
+extern WiFiManager* wifiManager;
 
 static constexpr uint32_t SECTOR = 0x1000;
 static constexpr uint32_t RESTART_DELAY_MS = 800;
@@ -38,6 +41,8 @@ static constexpr int HTTP_BAD = 400;
 static constexpr size_t MAX_SSID = 32;
 static constexpr size_t MIN_PASS = 8;
 static constexpr size_t MAX_PASS = 63;
+
+static constexpr uint32_t SCREEN_PAUSE_MS = 5000;
 
 static FirmwareCheck check;
 static String uploadError;     // empty while all is well
@@ -58,7 +63,7 @@ static const char FORMS[] PROGMEM = R"HTML(</p><h2>Update firmware</h2>
 <button>Update</button></form><p id="m" role="status"></p>
 <h2>Wi-Fi</h2><form method="post" action="/wifi"><label for="s">Network name</label>
 <input id="s" name="ssid" maxlength="32" required autocapitalize="none"><label for="p">Password</label>
-<input id="p" name="pass" type="password" maxlength="63"><button>Save and restart</button></form><script>
+<input id="p" name="pass" type="password" maxlength="63"><button>Save and restart</button></form><p><a href="/" style="color:#8cc8ee">Clock settings</a></p><script>
 const f=document.getElementById('f'),m=document.getElementById('m'),b=f.querySelector('button');
 f.onsubmit=e=>{e.preventDefault();b.disabled=true;const x=new XMLHttpRequest();x.open('POST','/update');
 x.upload.onprogress=e=>m.textContent='Sending '+Math.round(e.loaded/e.total*100)+'%';
@@ -66,10 +71,7 @@ x.onload=()=>{m.textContent=x.responseText;b.disabled=x.status==200};
 x.onerror=()=>{m.textContent='The connection was lost. If the clock still works, nothing was changed.';b.disabled=false};
 x.send(new FormData(f))}</script></body></html>)HTML";
 
-/**
- * @brief Ask for the API token as a password once one is set. Rescue mode stays open: its network has a password.
- */
-static auto allowed(ESP8266WebServer& server) -> bool {
+auto UpdatePage::allowed(ESP8266WebServer& server) -> bool {
     const char* token = configManager.getApiToken();
 
     return RescueMode::isActive() || token[0] == '\0' || server.authenticate("admin", token);
@@ -81,7 +83,7 @@ static void restartSoon() {
 }
 
 static void sendPage(ESP8266WebServer& server) {
-    if (!allowed(server)) {
+    if (!UpdatePage::allowed(server)) {
         server.requestAuthentication();
         return;
     }
@@ -94,6 +96,11 @@ static void sendPage(ESP8266WebServer& server) {
     info += F(" bytes<br>Room for an update: ");
     info += ESP.getFreeSketchSpace();  // NOLINT(readability-static-accessed-through-instance)
     info += F(" bytes");
+    if (wifiManager != nullptr && wifiManager->isApMode()) {
+        info += F("<br><b>");
+        info += wifiManager->problem();
+        info += F("</b>");
+    }
 
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.sendHeader("Cache-Control", "no-store");
@@ -130,6 +137,7 @@ void UpdatePage::handleUpload(ESP8266WebServer& server) {
             Update.end(false);
         }
 
+        ClockApp::pause(SCREEN_PAUSE_MS);
         DisplayManager::stopGif();
         DisplayManager::clearScreen();
         DisplayManager::drawTextWrapped(10, 90, "Updating, keep the power on", 2, LCD_WHITE, LCD_BLACK, true);
@@ -169,6 +177,7 @@ void UpdatePage::handleUploadDone(ESP8266WebServer& server) {
             uploadError = FirmwareCheck::text(FirmwareCheck::Result::EMPTY);
         }
 
+        ClockApp::pause(SCREEN_PAUSE_MS);
         DisplayManager::clearScreen();
         DisplayManager::drawTextWrapped(10, 90, "Update refused, nothing changed", 2, LCD_WHITE, LCD_BLACK, true);
         server.send(HTTP_BAD, "text/plain", uploadError + F(". Nothing was changed."));
@@ -182,7 +191,7 @@ void UpdatePage::handleUploadDone(ESP8266WebServer& server) {
 }
 
 static void handleWifi(ESP8266WebServer& server) {
-    if (!allowed(server)) {
+    if (!UpdatePage::allowed(server)) {
         server.requestAuthentication();
         return;
     }

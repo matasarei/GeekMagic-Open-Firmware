@@ -45,6 +45,12 @@ class DisplayManager {
                                uint16_t fgColor = 0x07E0, uint16_t bgColor = 0x39E7);
     static bool playGifFullScreen(const String& path, uint32_t timeMs = 0);
     static bool stopGif();
+    static bool isGifPlaying();
     static void update();
     static void clearScreen();
+
+    static constexpr uint32_t BACKLIGHT_HZ = 25000;
+
+    /** Backlight in percent, 1 to 100. */
+    static void setBacklight(uint8_t percent, uint32_t hertz = BACKLIGHT_HZ);
 };

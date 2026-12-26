@@ -31,6 +31,8 @@
 #include "web/Api.h"
 #include "ntp/NTPClient.h"
 #include "boot/RescueMode.h"
+#include "clock/ClockApp.h"
+#include "clock/ClockPage.h"
 #include "update/UpdatePage.h"
 #include "dashboard/DashboardManager.h"
 #include <array>
@@ -54,7 +56,7 @@ static constexpr uint32_t AP_RETRY_MS = 300000;
 static constexpr int LOADING_BAR_TEXT_X = 50;
 static constexpr int LOADING_BAR_TEXT_Y = 80;
 static constexpr int LOADING_BAR_Y = 110;
-static constexpr int LOADING_DELAY_MS = 1000;
+static constexpr uint32_t ADDRESS_MS = 6000;
 static constexpr const char* METRICS_ENDPOINT = METRICS_URL;
 
 Webserver* webserver = nullptr;
@@ -162,7 +164,8 @@ void setup() {
 
     registerApiEndpoints(webserver);
 
-    UpdatePage::registerRoutes(webserver->raw(), !littleFsReadyForStatic);
+    ClockPage::registerRoutes(webserver->raw(), !littleFsReadyForStatic);
+    UpdatePage::registerRoutes(webserver->raw(), false);
 
     if (littleFsReadyForStatic) {
         webserver->serveStaticC("/", "/web/index.html", "text/html");
@@ -171,9 +174,15 @@ void setup() {
 
     DisplayManager::drawLoadingBar(1.0F, LOADING_BAR_Y);
 
-    delay(LOADING_DELAY_MS);
+    ClockApp::begin();
 
-    DisplayManager::drawStartup(wifiManager->getIP().toString());
+    // Show the address for a moment, it is needed to open the settings page
+    if (!wifiManager->isApMode()) {
+        DisplayManager::clearScreen();
+        DisplayManager::drawTextWrapped(10, 90, "Settings:\n" + wifiManager->getIP().toString(), 2, LCD_WHITE,
+                                        LCD_BLACK, false);
+        ClockApp::pause(ADDRESS_MS);
+    }
 
     if (METRICS_ENDPOINT[0] != '\0' && WiFiManager::isConnected() && !wifiManager->isApMode()) {
         DashboardManager::begin(METRICS_ENDPOINT);
@@ -205,6 +214,11 @@ void loop() {
     }
 
     DisplayManager::update();
+    ClockApp::loop();
+
+    if (wifiManager != nullptr) {
+        wifiManager->loop();
+    }
 
     // After a power cut the router may start later than the clock: try the home network again
     if (wifiManager != nullptr && wifiManager->isApMode() && millis() >= AP_RETRY_MS &&

@@ -1,6 +1,10 @@
 #!/bin/sh
-# Tests the upload checks on a computer.
+# Tests the parts that need no clock. Usage: run.sh GOOD.bin... [-- OTHER_MODEL.bin...]
+# The weather and settings tests need ArduinoJson, which the first `pio run` downloads.
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd); out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
-c++ -std=c++17 -O2 -Wall -Wextra -fsanitize=address,undefined -I"$root/include" "$root/test/native/firmware_check_test.cpp" -o "$out/t"
-"$out/t" "$@"
+build() { name=$1; shift; c++ -std=c++17 -O2 -Wall -Wextra -fsanitize=address,undefined -I"$root/include" -I"$root/.pio/libdeps/esp12e/ArduinoJson/src" "$@" -o "$out/$name"; }
+build data "$root/src/clock/ClockData.cpp" "$root/test/native/clock_data_test.cpp"
+build check "$root/test/native/firmware_check_test.cpp"
+"$out/data"
+"$out/check" "$@"
