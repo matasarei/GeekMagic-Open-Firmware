@@ -24,6 +24,7 @@
 #include <LittleFS.h>
 #include <Logger.h>
 #include <feed.h>
+#include <aurora.h>
 #include <fire.h>
 #include <life.h>
 #include <matrix.h>
@@ -427,6 +428,20 @@ static void drawPlanet(uint32_t elapsed, time_t now) {
     pushLines([&planet](int y, uint16_t* line) { planetLine(planet, y, line); }, odd, 2);
 }
 
+static void drawAurora(uint32_t elapsed) {
+    static_assert(sizeof(Aurora) <= kBufBytes && kAuroraW == kW, "the northern lights must fit into the picture buffer");
+    auto& aurora = *reinterpret_cast<Aurora*>(buffer);
+    if (!demoReady) {
+        auroraReset(aurora, micros());
+        demoReady = true;
+    }
+    aurora.level = level;
+    auroraStep(aurora, elapsed);
+    yield();
+
+    pushLines([&aurora](int y, uint16_t* line) { auroraLine(aurora, y, line); });
+}
+
 static void drawDemo(time_t now) {
     const LocalTime local = localTime(now, config.utcOffset);
     bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
@@ -465,6 +480,8 @@ static void drawDemo(time_t now) {
         drawPlanet(elapsed, now);
     } else if (demo == ClockApp::DEMO_LIFE) {
         drawLife(elapsed, changed);
+    } else if (demo == ClockApp::DEMO_AURORA) {
+        drawAurora(elapsed);
     } else {
         drawMatrix(elapsed, changed);
     }
