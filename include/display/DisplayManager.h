@@ -37,8 +37,7 @@ class DisplayManager {
    public:
     static void begin();
     static Arduino_GFX* getGfx();
-    static void drawTextWrapped(int16_t xPos, int16_t yPos, const String& text, uint8_t textSize, uint16_t fgColor,
-                                uint16_t bgColor, bool clearBg);
+    static void drawMessage(const String& text, bool warning = false, int top = 0, int bottom = 240);
     static void drawLoadingBar(float progress, int yPos = 180, int barWidth = 200, int barHeight = 20,
                                uint16_t fgColor = 0x07E0, uint16_t bgColor = 0x39E7);
     static void clearScreen();

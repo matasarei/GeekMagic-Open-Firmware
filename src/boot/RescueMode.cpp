@@ -50,15 +50,10 @@ extern const char* AP_SSID;
 extern const char* AP_PASSWORD;
 static constexpr uint16_t RESCUE_PORT = 80;
 
-static constexpr int16_t DBG_PADDING = 5;
-static constexpr int16_t DBG_Y_START = 5;
-static constexpr int16_t DBG_LINE_HEIGHT = 16;
-static constexpr uint8_t DBG_FONT_SIZE = 1;
 static constexpr size_t LOG_BUF_SIZE = 96;
 static constexpr int RESCUE_AP_DELAY_MS = 100;
 static constexpr int REBOOT_DELAY_MS = 500;
 static constexpr uint32_t LEAVE_AFTER_MS = 300000;
-static constexpr uint32_t FLASH_KB_DIV = 1024;
 
 static Webserver* rescueWebserver = nullptr;
 
@@ -167,7 +162,7 @@ auto RescueMode::markBootStable() -> void {
 auto RescueMode::isActive() -> bool { return _active; }
 
 /**
- * @brief Start rescue mode: AP + debug screen + minimal API (no auth)
+ * @brief Start rescue mode: AP + instructions on the screen + minimal API (no auth)
  */
 auto RescueMode::run() -> void {
     _active = true;
@@ -181,7 +176,13 @@ auto RescueMode::run() -> void {
     IPAddress rescueApIp = WiFi.softAPIP();
     Logger::warn((String("Rescue AP started, IP: ") + rescueApIp.toString()).c_str(), "RescueMode");
 
-    drawDebugScreen();
+    String text = F("\1Rescue mode\n\1Join Wi-Fi:\n");
+    text += AP_SSID;
+    text += F("\n\1Password:\n");
+    text += AP_PASSWORD;
+    text += F("\n\1Then open:\n");
+    text += rescueApIp.toString();
+    DisplayManager::drawMessage(text);  // technical details: /api/v1/rescue/status
 
     rescueWebserver = new Webserver(RESCUE_PORT);
     rescueWebserver->begin();
@@ -212,96 +213,6 @@ auto RescueMode::loop() -> void {
     }
 
     ESP.wdtFeed();  // NOLINT(readability-static-accessed-through-instance)
-}
-
-/**
- * @brief Draw rescue mode debug screen with system info
- */
-auto RescueMode::drawDebugScreen() -> void {
-    DisplayManager::clearScreen();
-
-    auto* gfx = DisplayManager::getGfx();
-    if (gfx == nullptr) {
-        return;
-    }
-
-    int16_t yPos = DBG_Y_START;
-
-    gfx->setTextSize(DBG_FONT_SIZE);
-    gfx->setTextColor(LCD_RED, LCD_BLACK);
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("!! RESCUE MODE !!"));
-    yPos += DBG_LINE_HEIGHT * 2;
-
-    gfx->setTextColor(LCD_WHITE, LCD_BLACK);
-
-    // Firmware version
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("FW: "));
-    gfx->print(PROJECT_VER_STR);
-    yPos += DBG_LINE_HEIGHT;
-
-    // Free heap
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Heap free: "));
-    gfx->print(ESP.getFreeHeap());  // NOLINT(readability-static-accessed-through-instance)
-    gfx->print(F(" B"));
-    yPos += DBG_LINE_HEIGHT;
-
-    // Heap fragmentation
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Heap frag: "));
-    gfx->print(ESP.getHeapFragmentation());  // NOLINT(readability-static-accessed-through-instance)
-    gfx->print(F("%"));
-    yPos += DBG_LINE_HEIGHT;
-
-    // CPU frequency
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("CPU: "));
-    gfx->print(ESP.getCpuFreqMHz());  // NOLINT(readability-static-accessed-through-instance)
-    gfx->print(F(" MHz"));
-    yPos += DBG_LINE_HEIGHT;
-
-    // Screen dimensions
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Screen: "));
-    gfx->print(gfx->width());
-    gfx->print(F("x"));
-    gfx->print(gfx->height());
-    yPos += DBG_LINE_HEIGHT;
-
-    // Flash size
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Flash: "));
-    gfx->print(ESP.getFlashChipRealSize() / FLASH_KB_DIV);  // NOLINT(readability-static-accessed-through-instance)
-    gfx->print(F(" KB"));
-    yPos += DBG_LINE_HEIGHT;
-
-    // Reset reason
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Reset: "));
-    gfx->print(ESP.getResetReason());  // NOLINT(readability-static-accessed-through-instance)
-    yPos += DBG_LINE_HEIGHT * 2;
-
-    // AP info
-    gfx->setTextColor(LCD_GREEN, LCD_BLACK);
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("AP: "));
-    gfx->print(AP_SSID);
-    yPos += DBG_LINE_HEIGHT;
-
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("IP: "));
-    gfx->print(WiFi.softAPIP().toString());
-    yPos += DBG_LINE_HEIGHT;
-
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Password: "));
-    gfx->print(AP_PASSWORD);
-    yPos += DBG_LINE_HEIGHT;
-
-    gfx->setCursor(DBG_PADDING, yPos);
-    gfx->print(F("Restarts by itself after 5 minutes"));
 }
 
 /**

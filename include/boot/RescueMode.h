@@ -36,7 +36,6 @@ class RescueMode {
     static void loop();
 
    private:
-    static void drawDebugScreen();
     static void registerRescueApi();
     static bool _active;
 };

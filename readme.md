@@ -186,10 +186,8 @@ The display requires **SPI Mode 3** (CPOL=1, CPHA=1) which is explicitly configu
 The firmware uses the **Arduino_GFX library** with a custom ST7789 display driver. Drawing operations are managed through the global `g_lcd` instance:
 
 1. **Text rendering**:
-    - Implemented via `lcdDrawTextWrapped()` which provides word-wrapping support
-    - Text wrapping algorithm handles spaces, tabs, and newlines
-    - Text size is scaled by integer multipliers (6×8 pixels per character at size 1)
-    - Supports automatic line wrapping with configurable character and line limits
+    - System messages go through `DisplayManager::drawMessage()`: large, centred, wrapped, with an optional warning sign
+    - The drawing code is `lib/ClockFace/message.cpp`, it also runs on a computer
 
 2. **Graphics primitives**:
     - Direct access to Arduino_GFX API via `DisplayManager::getGfx()`
@@ -373,7 +371,7 @@ If the device fails to boot successfully several times in a row (boot loop), it 
     - Starts a Wi-Fi AP with the same SSID and password as normal operation.
     - Serves a debug web page and a minimal API (no authentication required).
     - Allows you to reset the API token, upload new firmware (OTA), or reboot the device.
-    - Displays a debug screen with system info (heap, CPU, screen, version, etc.).
+    - Shows on the screen how to reach it. System info (heap, CPU, version, etc.) is at `/api/v1/rescue/status`.
 
 **Rescue API endpoints:**
 

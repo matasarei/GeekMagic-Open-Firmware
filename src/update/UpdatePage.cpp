@@ -157,8 +157,7 @@ void UpdatePage::handleUpload(ESP8266WebServer& server) {
         }
 
         ClockApp::pause(SCREEN_PAUSE_MS);
-        DisplayManager::clearScreen();
-        DisplayManager::drawTextWrapped(10, 90, "Updating, keep the power on", 2, LCD_WHITE, LCD_BLACK, true);
+        DisplayManager::drawMessage("\1Updating\nKeep the power on", true);
 
         uploadRoom = (ESP.getFreeSketchSpace() - SECTOR) & ~(SECTOR - 1);  // NOLINT
         if (!Update.begin(uploadRoom, U_FLASH)) {
@@ -196,8 +195,7 @@ void UpdatePage::handleUploadDone(ESP8266WebServer& server) {
         }
 
         ClockApp::pause(SCREEN_PAUSE_MS);
-        DisplayManager::clearScreen();
-        DisplayManager::drawTextWrapped(10, 90, "Update refused, nothing changed", 2, LCD_WHITE, LCD_BLACK, true);
+        DisplayManager::drawMessage("\1Update refused\nNothing was changed", true);
         server.send(HTTP_BAD, "text/plain", uploadError + F(". Nothing was changed."));
         return;
     }

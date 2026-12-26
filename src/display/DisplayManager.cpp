@@ -19,6 +19,7 @@
 
 #include <SPI.h>
 #include <Logger.h>
+#include <message.h>
 #include <array>
 #include <algorithm>
 #include <Arduino.h>
@@ -36,104 +37,6 @@ static Arduino_ST7789 g_lcd = Arduino_ST7789(&g_lcdBus, -1, 0, true, LCD_W, LCD_
 
 static constexpr uint32_t LCD_HARDWARE_RESET_DELAY_MS = 120;
 static constexpr uint32_t LCD_BEGIN_DELAY_MS = 10;
-
-static constexpr int WRAP_MAX_CHARS = 128;
-static constexpr int WRAP_MAX_LINE_SLOTS = 10;
-
-/**
- * @brief Push the current line buffer into the output lines array
- *
- * @param outLines The output lines array
- * @param lineBuf The current line buffer
- * @param lineLen The current line length
- * @param lineCount The current line count
- * @param maxLines The maximum number of lines allowed
- *
- * @return void
- */
-static void wrapPushLine(std::array<std::array<char, WRAP_MAX_CHARS>, WRAP_MAX_LINE_SLOTS>& outLines,
-                         std::array<char, WRAP_MAX_CHARS>& lineBuf, int& lineLen, int& lineCount, int maxLines) {
-    if (lineCount >= maxLines) {
-        return;
-    }
-
-    lineBuf[lineLen] = '\0';
-    strncpy(outLines[lineCount].data(), lineBuf.data(), WRAP_MAX_CHARS - 1);
-    outLines[lineCount][WRAP_MAX_CHARS - 1] = '\0';
-    ++lineCount;
-
-    lineLen = 0;
-    lineBuf[0] = '\0';
-}
-
-/**
- * @brief Append a word to the current line buffer, wrapping if necessary
- *
- * @param outLines The output lines array
- * @param lineBuf The current line buffer
- * @param lineLen The current line length
- * @param wordBuf The word buffer to append
- * @param wordLen The word length
- * @param maxCharsPerLine The maximum characters per line
- * @param lineCount The current line count
- * @param maxLines The maximum number of lines allowed
- *
- * @return void
- */
-static void wrapAppendWord(std::array<std::array<char, WRAP_MAX_CHARS>, WRAP_MAX_LINE_SLOTS>& outLines,
-                           std::array<char, WRAP_MAX_CHARS>& lineBuf, int& lineLen,
-                           std::array<char, WRAP_MAX_CHARS>& wordBuf, int& wordLen, int maxCharsPerLine, int& lineCount,
-                           int maxLines) {
-    if (wordLen == 0) {
-        return;
-    }
-
-    if (wordLen > maxCharsPerLine) {
-        if (lineLen != 0) {
-            wrapPushLine(outLines, lineBuf, lineLen, lineCount, maxLines);
-            if (lineCount >= maxLines) {
-                wordLen = 0;
-
-                return;
-            }
-        }
-        int copyLen = (wordLen > maxCharsPerLine) ? maxCharsPerLine : wordLen;
-        memcpy(lineBuf.data(), wordBuf.data(), static_cast<size_t>(copyLen));
-        lineLen = copyLen;
-        wordLen = 0;
-        wordBuf[0] = '\0';
-
-        return;
-    }
-    if (lineLen == 0) {
-        memcpy(lineBuf.data(), wordBuf.data(), static_cast<size_t>(wordLen));
-        lineLen = wordLen;
-        wordLen = 0;
-        wordBuf[0] = '\0';
-
-        return;
-    }
-    if ((lineLen + 1 + wordLen) <= maxCharsPerLine) {
-        lineBuf[lineLen] = ' ';
-        memcpy(lineBuf.data() + lineLen + 1, wordBuf.data(), static_cast<size_t>(wordLen));
-        lineLen += 1 + wordLen;
-        wordLen = 0;
-        wordBuf[0] = '\0';
-
-        return;
-    }
-    wrapPushLine(outLines, lineBuf, lineLen, lineCount, maxLines);
-    if (lineCount >= maxLines) {
-        wordLen = 0;
-
-        return;
-    }
-
-    memcpy(lineBuf.data(), wordBuf.data(), static_cast<size_t>(wordLen));
-    lineLen = wordLen;
-    wordLen = 0;
-    wordBuf[0] = '\0';
-}
 
 // Screen cmd
 static constexpr uint8_t ST7789_SLEEP_DELAY_MS = 120;
@@ -395,147 +298,6 @@ static void lcdEnsureInit() {
 }
 
 /**
- * @brief Wrap text into lines fitting within max characters and lines
- *
- * @param text The input text to wrap
- * @param maxCharsPerLine Maximum characters allowed per line
- * @param maxLines Maximum number of lines allowed
- * @param outLines Output array to hold the wrapped lines
- *
- * @return The number of lines used
- */
-static auto lcdWrapTextToBuffer(const String& text, int maxCharsPerLine, int maxLines,
-                                std::array<std::array<char, WRAP_MAX_CHARS>, WRAP_MAX_LINE_SLOTS>& outLines) -> int {
-    int lineCount = 0;
-
-    for (auto& row : outLines) {
-        row[0] = '\0';
-    }
-
-    std::array<char, WRAP_MAX_CHARS> lineBuf{};
-    std::array<char, WRAP_MAX_CHARS> wordBuf{};
-    int lineLen = 0;
-    int wordLen = 0;
-
-    for (uint32_t i = 0; i < text.length(); ++i) {
-        char chr = text.charAt(i);
-
-        if (chr == '\r') {
-            continue;
-        }
-
-        if (chr == '\n') {
-            wrapAppendWord(outLines, lineBuf, lineLen, wordBuf, wordLen, maxCharsPerLine, lineCount, maxLines);
-            wrapPushLine(outLines, lineBuf, lineLen, lineCount, maxLines);
-
-            if (lineCount >= maxLines) {
-                break;
-            }
-
-            continue;
-        }
-
-        if (chr == ' ' || chr == '\t') {
-            wrapAppendWord(outLines, lineBuf, lineLen, wordBuf, wordLen, maxCharsPerLine, lineCount, maxLines);
-
-            if (lineCount >= maxLines) {
-                break;
-            }
-
-            continue;
-        }
-
-        if (wordLen + 1 < WRAP_MAX_CHARS) {
-            wordBuf[wordLen++] = chr;
-            wordBuf[wordLen] = '\0';
-        }
-    }
-
-    wrapAppendWord(outLines, lineBuf, lineLen, wordBuf, wordLen, maxCharsPerLine, lineCount, maxLines);
-
-    if (lineLen != 0 && lineCount < maxLines) {
-        wrapPushLine(outLines, lineBuf, lineLen, lineCount, maxLines);
-    }
-
-    if (lineCount == 0) {
-        outLines[0][0] = '\0';
-        lineCount = 1;
-    }
-
-    return lineCount;
-}
-
-/**
- * @brief Draw text on the display with simple word-wrapping
- *
- * @param startX Starting X coordinate in pixels
- * @param startY Starting Y coordinate in pixels
- * @param text The text to draw (can contain newlines)
- * @param textSize Font size multiplier (integer)
- * @param fgColor Foreground color (16-bit RGB565)
- * @param bgColor Background color (16-bit RGB565)
- * @param clearBg If true, clears the background rectangle before drawing
- *
- * @return void
- */
-static void lcdDrawTextWrapped(int16_t startX, int16_t startY, const String& text, uint8_t textSize, uint16_t fgColor,
-                               uint16_t bgColor, bool clearBg) {
-    const auto screenW = static_cast<int16_t>(g_lcd.width());
-    const auto screenH = static_cast<int16_t>(g_lcd.height());
-
-    if (startX < 0) {
-        startX = 0;
-    }
-
-    if (startY < 0) {
-        startY = 0;
-    }
-
-    if (startX >= screenW || startY >= screenH) {
-        Logger::warn("Text start position out of bounds", "DisplayManager");
-
-        return;
-    }
-
-    const auto charW = static_cast<int16_t>(6 * textSize);
-    const auto charH = static_cast<int16_t>(8 * textSize);
-    if (charW <= 0 || charH <= 0) {
-        Logger::warn("Invalid character dimensions", "DisplayManager");
-
-        return;
-    }
-
-    int maxCharsPerLine = (screenW - startX) / charW;
-    int maxLines = (screenH - startY) / charH;
-    if (maxCharsPerLine <= 0 || maxLines <= 0) {
-        Logger::warn("No space for text", "DisplayManager");
-
-        return;
-    }
-
-    if (maxLines > WRAP_MAX_LINE_SLOTS) {
-        maxLines = WRAP_MAX_LINE_SLOTS;
-    }
-
-    std::array<std::array<char, WRAP_MAX_CHARS>, WRAP_MAX_LINE_SLOTS> lines{};
-    int lineCount = lcdWrapTextToBuffer(text, maxCharsPerLine, maxLines, lines);
-
-    if (clearBg) {
-        const auto heightPixels = static_cast<int16_t>(static_cast<int>(lineCount) * static_cast<int>(charH));
-        g_lcd.fillRect(startX, startY, static_cast<int16_t>(screenW - startX), static_cast<int16_t>(heightPixels),
-                       bgColor);
-    }
-
-    g_lcd.setTextSize(textSize);
-    g_lcd.setTextColor(fgColor, bgColor);
-
-    for (int li = 0; li < lineCount; ++li) {
-        g_lcd.setCursor(startX, static_cast<int16_t>(startY + li * charH));
-        g_lcd.print(lines[li].data());
-    }
-}
-
-/**
  * @brief Initialize the DisplayManager and LCD
  *
  * Ensures the LCD is initialized and ready for drawing
@@ -545,21 +307,27 @@ static void lcdDrawTextWrapped(int16_t startX, int16_t startY, const String& tex
 auto DisplayManager::begin() -> void { lcdEnsureInit(); }
 
 /**
- * @brief Draw text on the display with simple word-wrapping
+ * @brief Write a system message in large letters, centred between two lines of the screen
  *
- * @param x Starting X coordinate in pixels
- * @param y Starting Y coordinate in pixels
- * @param text The text to draw (can contain newlines)
- * @param textSize Font size multiplier (integer)
- * @param fg Foreground color (16-bit RGB565)
- * @param bg Background color (16-bit RGB565)
- * @param clearBg If true, clears the background rectangle before drawing
- *
- * @return void
+ * @param text Lines end at a line break or are wrapped. Lines that start with kAmber are amber, others white
+ * @param warning Draw a warning sign above the text
  */
-void DisplayManager::drawTextWrapped(int16_t xPos, int16_t yPos, const String& text, uint8_t textSize, uint16_t fgColor,
-                                     uint16_t bgColor, bool clearBg) {
-    lcdDrawTextWrapped(xPos, yPos, text, textSize, fgColor, bgColor, clearBg);
+void DisplayManager::drawMessage(const String& text, bool warning, int top, int bottom) {
+    static constexpr int LINES_PER_YIELD = 24;
+    alignas(4) uint16_t line[kMessageW];
+    Message message;
+    messageLayout(message, text.c_str(), warning, top, bottom);
+
+    g_lcd.startWrite();
+    g_lcd.writeAddrWindow(0, top, kMessageW, bottom - top);
+    for (int y = top; y < bottom; y++) {
+        messageLine(message, y, line);
+        g_lcd.writePixels(line, kMessageW);
+        if (y % LINES_PER_YIELD == 0) {
+            yield();
+        }
+    }
+    g_lcd.endWrite();
 }
 
 /**

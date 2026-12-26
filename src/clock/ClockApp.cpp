@@ -289,8 +289,7 @@ static void showMessage(const String& text) {
         return;
     }
 
-    DisplayManager::clearScreen();
-    DisplayManager::drawTextWrapped(10, 30, text, 2, LCD_WHITE, LCD_BLACK, false);
+    DisplayManager::drawMessage(text);
     shownMessage = text;
     redraw = false;
 }
@@ -298,18 +297,18 @@ static void showMessage(const String& text) {
 static auto messageInsteadOfClock(time_t now) -> String {
     if (wifiManager != nullptr && wifiManager->isApMode()) {
         String text = wifiManager->problem();
-        text += F("\n\nJoin this Wi-Fi:\n");
+        text += F("\n\1Join Wi-Fi:\n");
         text += AP_SSID;
-        text += F("\nPassword:\n");
+        text += F("\n\1Password:\n");
         text += AP_PASSWORD;
-        text += F("\nThen open\n192.168.4.1");
+        text += F("\n\1Then open:\n192.168.4.1");
         return text;
     }
     if (!config.hasPlace()) {
-        return "Choose your city.\n\nOpen in a browser:\n" + WiFi.localIP().toString();
+        return "\1Choose your city\n\nOpen in a browser:\n" + WiFi.localIP().toString();
     }
     if (now < REASONABLE_EPOCH) {
-        return "Getting the time\n\n" + WiFi.localIP().toString();
+        return "\1Getting the time\n\n" + WiFi.localIP().toString();
     }
 
     return "";

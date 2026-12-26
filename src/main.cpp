@@ -52,8 +52,6 @@ static constexpr size_t MSG_BUF_SIZE = 96;
 static constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 static constexpr uint32_t BOOT_DELAY_MS = 200;
 static constexpr uint32_t AP_RETRY_MS = 300000;
-static constexpr int LOADING_BAR_TEXT_X = 50;
-static constexpr int LOADING_BAR_TEXT_Y = 80;
 static constexpr int LOADING_BAR_Y = 110;
 static constexpr uint32_t ADDRESS_MS = 6000;
 static constexpr const char* METRICS_ENDPOINT = METRICS_URL;
@@ -133,8 +131,7 @@ void setup() {
 
     step++;
 
-    DisplayManager::drawTextWrapped(LOADING_BAR_TEXT_X, LOADING_BAR_TEXT_Y, "Starting...", 2, LCD_WHITE, LCD_BLACK,
-                                    true);
+    DisplayManager::drawMessage("Starting", false, 0, LOADING_BAR_Y);
     DisplayManager::drawLoadingBar((float)step / TOTAL_STEPS, LOADING_BAR_Y);
     step++;
 
@@ -164,9 +161,7 @@ void setup() {
 
     // Show the address for a moment, it is needed to open the settings page
     if (!wifiManager->isApMode()) {
-        DisplayManager::clearScreen();
-        DisplayManager::drawTextWrapped(10, 90, "Settings:\n" + wifiManager->getIP().toString(), 2, LCD_WHITE,
-                                        LCD_BLACK, false);
+        DisplayManager::drawMessage("\1Settings page:\n" + wifiManager->getIP().toString());
         ClockApp::pause(ADDRESS_MS);
     }
 
