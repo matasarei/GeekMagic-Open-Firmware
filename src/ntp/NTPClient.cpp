@@ -68,30 +68,11 @@ void NTPClient::loop() {
     }
 
     unsigned long nowMs = millis();
-    if (nowMs >= _nextSyncAttemptMs) {
+    // compare the difference: millis() starts again from 0 after 49 days
+    if (static_cast<int32_t>(nowMs - _nextSyncAttemptMs) >= 0) {
         performSync();
         _nextSyncAttemptMs = nowMs + (_syncIntervalSeconds * MILLIS_PER_SECOND);
     }
-}
-
-/**
- * @brief Trigger an immediate NTP sync
- *
- * @return true if sync was successful false otherwise
- */
-auto NTPClient::syncNow() -> bool {
-    if (!WiFiManager::isConnected()) {
-        _lastStatus = "network unavailable";
-        _lastOk = false;
-
-        Logger::warn("Manual NTP sync requested but network is unavailable", TAG);
-
-        return false;
-    }
-
-    performSync();
-
-    return _lastOk;
 }
 
 /**

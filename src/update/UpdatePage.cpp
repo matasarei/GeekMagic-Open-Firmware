@@ -25,6 +25,7 @@
 
 #include "boot/RescueMode.h"
 #include "clock/ClockApp.h"
+#include "clock/ClockData.h"
 #include "config/ConfigManager.h"
 #include "display/DisplayManager.h"
 #include "project_version.h"
@@ -38,6 +39,8 @@ static constexpr uint32_t SECTOR = 0x1000;
 static constexpr uint32_t RESTART_DELAY_MS = 800;
 static constexpr int HTTP_OK = 200;
 static constexpr int HTTP_BAD = 400;
+static constexpr int HTTP_FORBIDDEN = 403;
+static constexpr const char* ORIGIN = "Origin";
 static constexpr size_t MAX_SSID = 32;
 static constexpr size_t MIN_PASS = 8;
 static constexpr size_t MAX_PASS = 63;
@@ -71,10 +74,26 @@ x.onload=()=>{m.textContent=x.responseText;b.disabled=x.status==200};
 x.onerror=()=>{m.textContent='The connection was lost. If the clock still works, nothing was changed.';b.disabled=false};
 x.send(new FormData(f))}</script></body></html>)HTML";
 
+static auto fromOwnPage(ESP8266WebServer& server) -> bool {
+    // An empty header still holds the text of an earlier request, so ask for its length first
+    return !server.hasHeader(ORIGIN) || sameOrigin(server.header(ORIGIN).c_str(), server.hostHeader().c_str());
+}
+
 auto UpdatePage::allowed(ESP8266WebServer& server) -> bool {
+    if (!fromOwnPage(server)) {
+        return false;
+    }
     const char* token = configManager.getApiToken();
 
     return RescueMode::isActive() || token[0] == '\0' || server.authenticate("admin", token);
+}
+
+void UpdatePage::refuse(ESP8266WebServer& server) {
+    if (fromOwnPage(server)) {
+        server.requestAuthentication();
+    } else {
+        server.send(HTTP_FORBIDDEN, "text/plain", F("Requests from other websites are not allowed."));
+    }
 }
 
 static void restartSoon() {
@@ -84,7 +103,7 @@ static void restartSoon() {
 
 static void sendPage(ESP8266WebServer& server) {
     if (!UpdatePage::allowed(server)) {
-        server.requestAuthentication();
+        UpdatePage::refuse(server);
         return;
     }
 
@@ -129,7 +148,7 @@ void UpdatePage::handleUpload(ESP8266WebServer& server) {
         uploadReady = false;
 
         if (!allowed(server)) {
-            uploadError = F("Wrong password");
+            uploadError = F("Not allowed: wrong password or another website");
             return;
         }
 
@@ -138,7 +157,6 @@ void UpdatePage::handleUpload(ESP8266WebServer& server) {
         }
 
         ClockApp::pause(SCREEN_PAUSE_MS);
-        DisplayManager::stopGif();
         DisplayManager::clearScreen();
         DisplayManager::drawTextWrapped(10, 90, "Updating, keep the power on", 2, LCD_WHITE, LCD_BLACK, true);
 
@@ -192,7 +210,7 @@ void UpdatePage::handleUploadDone(ESP8266WebServer& server) {
 
 static void handleWifi(ESP8266WebServer& server) {
     if (!UpdatePage::allowed(server)) {
-        server.requestAuthentication();
+        UpdatePage::refuse(server);
         return;
     }
 
@@ -217,6 +235,8 @@ static void handleWifi(ESP8266WebServer& server) {
 }
 
 void UpdatePage::registerRoutes(ESP8266WebServer& server, bool atRoot) {
+    server.collectHeaders(ORIGIN);
+
     if (atRoot) {
         server.on("/", HTTP_GET, [&server]() { sendPage(server); });
     }

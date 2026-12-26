@@ -57,6 +57,7 @@ static constexpr uint8_t DBG_FONT_SIZE = 1;
 static constexpr size_t LOG_BUF_SIZE = 96;
 static constexpr int RESCUE_AP_DELAY_MS = 100;
 static constexpr int REBOOT_DELAY_MS = 500;
+static constexpr uint32_t LEAVE_AFTER_MS = 300000;
 static constexpr uint32_t FLASH_KB_DIV = 1024;
 
 static Webserver* rescueWebserver = nullptr;
@@ -191,11 +192,23 @@ auto RescueMode::run() -> void {
 }
 
 /**
- * @brief Rescue mode main loop – handles web requests only
+ * @brief Rescue mode main loop – handles web requests, and starts normally again when nobody needs it
+ *
+ * A few short power cuts look like a boot loop. Without this the clock would stay here for good, because the counter
+ * survives a power cut too.
  */
 auto RescueMode::loop() -> void {
     if (rescueWebserver != nullptr) {
         rescueWebserver->handleClient();
+    }
+
+    static uint32_t lastUsedMs = 0;
+    const uint32_t now = millis();
+    if (WiFi.softAPgetStationNum() != 0 || Update.isRunning()) {
+        lastUsedMs = now;
+    } else if (now - lastUsedMs >= LEAVE_AFTER_MS) {
+        markBootStable();
+        ESP.restart();  // NOLINT(readability-static-accessed-through-instance)
     }
 
     ESP.wdtFeed();  // NOLINT(readability-static-accessed-through-instance)
@@ -280,6 +293,15 @@ auto RescueMode::drawDebugScreen() -> void {
     gfx->setCursor(DBG_PADDING, yPos);
     gfx->print(F("IP: "));
     gfx->print(WiFi.softAPIP().toString());
+    yPos += DBG_LINE_HEIGHT;
+
+    gfx->setCursor(DBG_PADDING, yPos);
+    gfx->print(F("Password: "));
+    gfx->print(AP_PASSWORD);
+    yPos += DBG_LINE_HEIGHT;
+
+    gfx->setCursor(DBG_PADDING, yPos);
+    gfx->print(F("Restarts by itself after 5 minutes"));
 }
 
 /**

@@ -116,6 +116,41 @@ auto parseClockTime(const char* text) -> int {
     return hour < 24 && minute < 60 ? hour * 60 + minute : -1;
 }
 
+auto parseNumber(const char* text, double& out) -> bool {
+    static constexpr int MAX_DIGITS = 17;  // more do not fit into a double
+    const bool minus = *text == '-';
+    double value = 0;
+    double scale = 0;  // 0 until the decimal point
+    int digits = 0;
+
+    for (const char* c = minus ? text + 1 : text; *c != '\0'; c++) {
+        if (*c == '.' && scale == 0) {
+            scale = 1;
+        } else if (*c >= '0' && *c <= '9' && ++digits <= MAX_DIGITS) {
+            value = value * 10 + (*c - '0');
+            scale *= 10;
+        } else {
+            return false;
+        }
+    }
+    if (digits == 0) {
+        return false;
+    }
+
+    value = scale > 1 ? value / scale : value;
+    out = minus ? -value : value;
+
+    return true;
+}
+
+auto sameOrigin(const char* origin, const char* host) -> bool {
+    static constexpr char SCHEME[] = "http://";
+    static constexpr size_t SCHEME_LENGTH = sizeof(SCHEME) - 1;
+
+    return origin[0] == '\0' || (host[0] != '\0' && std::strncmp(origin, SCHEME, SCHEME_LENGTH) == 0 &&
+                                 std::strcmp(origin + SCHEME_LENGTH, host) == 0);
+}
+
 auto localTime(int64_t utcSeconds, int32_t utcOffset) -> LocalTime {
     const int64_t local = utcSeconds + utcOffset;
     const auto days = static_cast<int32_t>(local / DAY_SECONDS);

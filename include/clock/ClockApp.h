@@ -49,9 +49,6 @@ class ClockApp {
     /** Leave the screen to somebody else for a while, then draw everything again. */
     static void pause(uint32_t ms);
 
-    /** Give the drawing memory back, for the GIF player. Taken again when the clock draws next. */
-    static void releaseMemory();
-
     /**
      * Show a scene for 20 seconds with this backlight and warmth, and at night with this level. The scene "now" keeps the real weather and lasts
      * 8 seconds, to try a brightness. `hertz` is the switching speed of the

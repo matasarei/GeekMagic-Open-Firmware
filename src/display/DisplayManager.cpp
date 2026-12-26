@@ -23,16 +23,11 @@
 #include <algorithm>
 #include <Arduino.h>
 
-#include "project_version.h"
 #include "display/DisplayManager.h"
-#include "clock/ClockApp.h"
 #include "config/ConfigManager.h"
-#include "display/Gif.h"
 
 // Replaces the video function of the display library, see scripts/smaller_program.py
 void Arduino_DataBus::writeYCbCrPixels(uint8_t*, uint8_t*, uint8_t*, uint16_t, uint16_t) {}
-
-static Gif* g_gif = nullptr;
 
 extern ConfigManager configManager;
 
@@ -41,8 +36,6 @@ static Arduino_ST7789 g_lcd = Arduino_ST7789(&g_lcdBus, -1, 0, true, LCD_W, LCD_
 
 static constexpr uint32_t LCD_HARDWARE_RESET_DELAY_MS = 120;
 static constexpr uint32_t LCD_BEGIN_DELAY_MS = 10;
-static constexpr int16_t DISPLAY_PADDING = 10;
-static constexpr int16_t DISPLAY_INFO_Y = 100;
 
 static constexpr int WRAP_MAX_CHARS = 128;
 static constexpr int WRAP_MAX_LINE_SLOTS = 10;
@@ -552,60 +545,6 @@ static void lcdDrawTextWrapped(int16_t startX, int16_t startY, const String& tex
 auto DisplayManager::begin() -> void { lcdEnsureInit(); }
 
 /**
- * @brief Apply a new display rotation at runtime
- *
- * @param rotation Rotation value in range [0, 7]
- *
- * @return void
- */
-auto DisplayManager::setRotation(uint8_t rotation, String currentIP) -> void {
-    g_lcd.setRotation(rotation);
-    DisplayManager::drawStartup(currentIP);
-
-    Logger::info(("Rotation set to " + String(rotation)).c_str(), "DisplayManager");
-}
-
-/**
- * @brief Draw the startup screen on the LCD
- *
- * @return void
- */
-auto DisplayManager::drawStartup(String currentIP) -> void {
-    int constexpr rgbDelayMs = 1000;
-
-    g_lcd.fillScreen(LCD_RED);
-    delay(rgbDelayMs);
-    g_lcd.fillScreen(LCD_GREEN);
-    delay(rgbDelayMs);
-    g_lcd.fillScreen(LCD_BLUE);
-    delay(rgbDelayMs);
-
-    g_lcd.fillScreen(LCD_BLACK);
-
-    int constexpr titleY = 10;
-    int constexpr fontSize = 2;
-
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, titleY, "GeekMagic Open Firmware", fontSize, LCD_WHITE, LCD_BLACK,
-                                    false);
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, titleY + THREE_LINES_SPACE, String(PROJECT_VER_STR), fontSize,
-                                    LCD_WHITE, LCD_BLACK, false);
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, (titleY + THREE_LINES_SPACE + TWO_LINES_SPACE), "IP: " + currentIP,
-                                    fontSize, LCD_WHITE, LCD_BLACK, false);
-
-    const int16_t box = 40;
-    const int16_t gap = 20;
-    const int16_t boxY = titleY + (THREE_LINES_SPACE * 2) + ONE_LINE_SPACE;
-
-    g_lcd.fillRect(DISPLAY_PADDING, boxY, box, box, LCD_RED);
-    g_lcd.fillRect((int16_t)(DISPLAY_PADDING + box + gap), boxY, box, box, LCD_GREEN);
-    g_lcd.fillRect((int16_t)(DISPLAY_PADDING + (box + gap) * 2), boxY, box, box, LCD_BLUE);
-
-    yield();
-
-    Logger::info("Startup screen drawn", "DisplayManager");
-}
-
-/**
  * @brief Draw text on the display with simple word-wrapping
  *
  * @param x Starting X coordinate in pixels
@@ -650,86 +589,6 @@ void DisplayManager::drawLoadingBar(float progress, int yPos, int barWidth, int 
     }
 
     yield();
-}
-
-/**
- * @brief Play a single GIF file in full screen mode (blocking)
- *
- * @param path Path to the GIF file on LittleFS
- * @param timeMs Duration to play the GIF in milliseconds (0 = play full GIF)
- * @return true if played successfully, false on error
- */
-auto DisplayManager::playGifFullScreen(const String& path, uint32_t timeMs) -> bool {
-    ClockApp::releaseMemory();  // there is no room for the decoder and the clock face at once
-
-    if (g_gif == nullptr) {
-        g_gif = new Gif();
-        if (g_gif == nullptr) {
-            Logger::error("Failed to allocate GIF decoder", "DisplayManager");
-            return false;
-        }
-    }
-
-    g_gif->stop();
-
-    if (!g_gif->begin()) {
-        return false;
-    }
-
-    DisplayManager::clearScreen();
-
-    g_gif->setLoopEnabled(timeMs == 0);
-
-    const bool started = g_gif->playOne(path);
-    if (!started) {
-        return false;
-    }
-
-    if (timeMs == 0) {
-        return true;
-    }
-
-    const uint32_t startMs = millis();
-    const uint32_t endMs = startMs + timeMs;
-
-    while (g_gif->isPlaying() && static_cast<int32_t>(millis() - endMs) < 0) {
-        g_gif->update();
-        yield();
-    }
-
-    if (g_gif->isPlaying()) {
-        g_gif->stop();
-    }
-
-    return true;
-}
-
-/**
- * @brief Stop GIF playback if playing
- *
- * @return true
- */
-auto DisplayManager::stopGif() -> bool {
-    if (g_gif != nullptr) {
-        g_gif->stop();
-    }
-
-    DisplayManager::clearScreen();
-
-    return true;
-}
-
-auto DisplayManager::isGifPlaying() -> bool { return g_gif != nullptr && g_gif->isPlaying(); }
-
-/**
- * @brief Update the GIF decoder (should be called regularly in loop)
- *
- * @return void
- */
-auto DisplayManager::update() -> void {
-    if (g_gif != nullptr) {
-        g_gif->update();
-    }
 }
 
 /**

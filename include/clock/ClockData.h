@@ -66,6 +66,18 @@ bool parseSettings(const char* json, size_t length, ClockSettings& out);
 /** Read "HH:MM" as minutes after midnight, -1 if it is not a time. */
 int parseClockTime(const char* text);
 
+/**
+ * Read a decimal number like -12.5, false if the text is anything else ("nan" and "1e5" too). Used instead of
+ * strtod(), which adds 9 KB to the program.
+ */
+bool parseNumber(const char* text, double& out);
+
+/**
+ * Whether a request comes from the clock's own page. Browsers name the page in the Origin header, so another website
+ * cannot send commands or firmware. Programs like curl send no Origin and stay allowed.
+ */
+bool sameOrigin(const char* origin, const char* host);
+
 LocalTime localTime(int64_t utcSeconds, int32_t utcOffset);
 
 bool isNight(int minuteOfDay, int start, int end);

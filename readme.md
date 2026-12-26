@@ -197,16 +197,10 @@ The firmware uses the **Arduino_GFX library** with a custom ST7789 display drive
     - Full screen fills: `fillScreen(color)`
     - Direct SPI writes are batched between `beginWrite()` and `endWrite()` calls
 
-3. **GIF playback**:
-    - Managed via the `Gif` class instance `s_gif`
-    - Supports full-screen GIF playback with optional duration limits
-    - Can be stopped at any time via `DisplayManager::stopGif()`
-
-4. **Performance optimizations**:
+3. **Performance optimizations**:
     - **Hardware SPI**: Uses ESP8266's hardware SPI peripheral (40 MHz) for efficient transfers
     - **Batch writes**: Commands and data are batched between `beginWrite()`/`endWrite()` calls
     - **Yield calls**: `yield()` is called during long operations to prevent watchdog timeout
-    - **Direct streaming**: GIF frames are streamed directly without intermediate buffering
 
 ### Color format
 
@@ -254,7 +248,7 @@ This is the "real" firmware I want to improve, with clean and reliable code
 | Framework         | Arduino Framework                                                        | Software base for ESP8266               |
 | Filesystem        | LittleFS                                                                 | Local storage LittleFS                  |
 | Graphics display  | Arduino_GFX Library                                                      | ST7789 display management (SPI, RGB565) |
-| Web UI (frontend) | [Pico.css](https://picocss.com/docs), [Alpine.js](https://alpinejs.dev/) | Minimalist web user interface           |
+| Web UI (frontend) | Two plain pages inside the program (`web/settings.html`, `UpdatePage.cpp`) | Settings, Wi-Fi setup and updates       |
 
 ## Installation Guide
 
@@ -280,7 +274,7 @@ Note: The Wi-Fi credentials and API token in config.json are migrated to EEPROM 
 
 - `wifi_ssid`: Your WiFi network name
 - `wifi_password`: Your WiFi password
-- `api_token`: Bearer token for API authentication
+- `api_token`: Password for the settings and update pages, with the user name `admin`
 - `lcd_rotation`: Display rotation setting
 - `ntp_server`: NTP server for time synchronization
 
@@ -348,7 +342,7 @@ This is the update endpoint of the original firmware. Upload the `firmware.bin` 
 
 Once this step is complete, the device will reboot. Depending on the model, the screen orientation may be correct or not — this is normal
 
-At this point, only the firmware has been flashed. The filesystem (configuration, web app) still needs to be flashed
+At this point, only the firmware has been flashed. The filesystem (configuration) still needs to be flashed
 
 #### Step 2: Flash the filesystem
 
@@ -391,11 +385,12 @@ If the device fails to boot successfully several times in a row (boot loop), it 
 **When to use Rescue Mode:**
 
 - If the device is stuck in a boot loop or fails to start normally
-- If you lose access to the web UI or API due to a misconfiguration
+- If you lose access to the web pages due to a misconfiguration
 - To recover from a failed firmware update
 
 **How to exit Rescue Mode:**
 
+- It restarts normally by itself after 5 minutes when nobody has joined its Wi-Fi
 - After a successful boot and stable operation, the crash counter is reset automatically
 - Reboot the device after fixing the issue (e.g., uploading new firmware or resetting the token)
 

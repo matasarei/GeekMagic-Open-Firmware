@@ -19,6 +19,7 @@
 
 #include "clock/ClockApp.h"
 
+#include <ArduinoJson.h>
 #include <ESP8266WiFi.h>
 #include <LittleFS.h>
 #include <Logger.h>
@@ -547,11 +548,6 @@ void ClockApp::begin() {
 }
 
 void ClockApp::loop() {
-    if (DisplayManager::isGifPlaying()) {
-        redraw = true;
-        return;
-    }
-
     const uint32_t started = millis();
     if (pauseMs != 0) {
         if (started - pauseStartMs < pauseMs) {
@@ -615,12 +611,6 @@ void ClockApp::pause(uint32_t ms) {
     pauseStartMs = millis();
     pauseMs = ms;
     redraw = true;
-}
-
-void ClockApp::releaseMemory() {
-    free(buffer);
-    buffer = nullptr;
-    demoReady = false;
 }
 
 auto ClockApp::preview(const String& name, bool night, uint8_t nightLevel, uint8_t backlight, uint8_t warmth,

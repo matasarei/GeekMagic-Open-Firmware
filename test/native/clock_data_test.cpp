@@ -18,6 +18,7 @@
  */
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <string>
@@ -65,6 +66,14 @@ int main() {
     CHECK(isNight(60, 60, 120) && !isNight(120, 60, 120) && !isNight(0, 0, 0));
 
     // Every hour from 2020 to 2060 against the computer's own calendar
+    double n = 7;
+    for (const char* bad : {"", "-", ".", "-.", "nan", "inf", "1e5", "0x10", " 1", "1 ", "1.2.3", "--1", "+1", "123456789012345678"}) { CHECK(!parseNumber(bad, n) && n == 7); }
+    for (const char* text : {"0", "-1", "3", "5.", ".5", "0.5", "100", "-0.25", "43.21667", "27.91667", "-179.99999", "7200", "40000"}) { CHECK(parseNumber(text, n) && n == strtod(text, nullptr)); }
+
+    CHECK(sameOrigin("", "192.168.1.35") && sameOrigin("", "") && sameOrigin("http://192.168.1.35", "192.168.1.35") && sameOrigin("http://127.0.0.1:8765", "127.0.0.1:8765"));
+    CHECK(!sameOrigin("null", "192.168.1.35") && !sameOrigin("http://evil.example", "192.168.1.35") && !sameOrigin("https://192.168.1.35", "192.168.1.35"));
+    CHECK(!sameOrigin("http://192.168.1.35.evil.example", "192.168.1.35") && !sameOrigin("http://192.168.1.35:81", "192.168.1.35") && !sameOrigin("http://", ""));
+
     int wrong = 0;
     for (int64_t t = 1577836800; t < 2840140800; t += 3600) {
         const time_t shifted = t + 7200;

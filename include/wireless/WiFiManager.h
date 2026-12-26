@@ -22,7 +22,6 @@
 
 #include <ESP8266WiFi.h>
 #include <Arduino.h>
-#include <ArduinoJson.h>
 
 class WiFiManager {
    public:
@@ -32,8 +31,6 @@ class WiFiManager {
     bool startAccessPointMode();
     bool isApMode() const;
     IPAddress getIP() const;
-    static void scanNetworks(JsonArray& out);
-    bool connectToNetwork(const char* ssid, const char* pass, uint32_t timeoutMs = 10000);
     static bool isConnected();
 
     /** Bring a lost connection back. Call it often. */
@@ -44,7 +41,6 @@ class WiFiManager {
     static int lastDropReason();
     /** Why the clock is not on the home network, empty when it is. */
     const char* problem() const;
-    static String getConnectedSSID();
 
    private:
     const char* _staSsid;

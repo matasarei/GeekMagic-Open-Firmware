@@ -27,11 +27,7 @@
  */
 class ClockPage {
    public:
-    /**
-     * @param server Web server to add the routes to
-     * @param atRoot Also answer on "/"
-     */
-    static void registerRoutes(ESP8266WebServer& server, bool atRoot);
+    static void registerRoutes(ESP8266WebServer& server);
 };
 
 #endif  // CLOCK_PAGE_H

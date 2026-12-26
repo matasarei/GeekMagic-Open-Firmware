@@ -17,16 +17,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <ArduinoJson.h>
 #include <Logger.h>
 
 #include "wireless/WiFiManager.h"
-#include "display/DisplayManager.h"
-
-static constexpr int LOADING_BAR_TEXT_X = 20;
-static constexpr int LOADING_BAR_TEXT_Y = 60;
-static constexpr int LOADING_BAR_Y = 110;
-static constexpr int LOADING_DELAY_MS = 1000;
 
 /**
  * @brief Maximum number of attempts to connect to a wifi network
@@ -160,75 +153,7 @@ auto WiFiManager::lastDropReason() -> int { return dropReason; }
 
 auto WiFiManager::problem() const -> const char* { return _problem; }
 
-void WiFiManager::scanNetworks(JsonArray& out) {
-    Logger::info("Scanning WiFi networks...", "WiFiManager");
-
-    int8_t networks = WiFi.scanNetworks();
-
-    Logger::info(String("Found networks: " + String(networks)).c_str(), "WiFiManager");
-
-    for (int i = 0; i < networks; ++i) {
-        JsonObject obj = out.add<JsonObject>();
-
-        auto rssiVal = static_cast<int>(WiFi.RSSI(i));
-
-        obj["ssid"] = WiFi.SSID(i);                             // NOLINT(readability-misplaced-array-index)
-        obj["rssi"] = rssiVal;                                  // NOLINT(readability-misplaced-array-index)
-        obj["enc"] = static_cast<int>(WiFi.encryptionType(i));  // NOLINT(readability-misplaced-array-index)
-    }
-}
-
-auto WiFiManager::connectToNetwork(const char* ssid, const char* pass, uint32_t timeoutMs) -> bool {
-    Logger::info(String("Connecting to " + String(ssid)).c_str(), "WiFiManager");
-
-    constexpr int total_steps = 2;
-    int step = 0;
-
-    DisplayManager::clearScreen();
-    DisplayManager::drawTextWrapped(LOADING_BAR_TEXT_X, LOADING_BAR_TEXT_Y, "Wifi connecting...", 2, LCD_WHITE,
-                                    LCD_BLACK, true);
-    DisplayManager::drawLoadingBar(static_cast<float>(step) / static_cast<float>(total_steps), LOADING_BAR_Y);
-
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid, pass);
-
-    uint32_t start = millis();
-
-    while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
-        delay(CONNECTION_DELAY_MS);
-        DisplayManager::drawLoadingBar(static_cast<float>(step) / static_cast<float>(total_steps), LOADING_BAR_Y);
-    }
-
-    step++;
-
-    if (WiFi.status() == WL_CONNECTED) {
-        _apMode = false;
-
-        Logger::info(String("Connected: " + WiFi.localIP().toString()).c_str(), "WiFiManager");
-        DisplayManager::drawTextWrapped(LOADING_BAR_TEXT_X, LOADING_BAR_TEXT_Y, "Connected !", 2, LCD_WHITE, LCD_BLACK,
-                                        true);
-        DisplayManager::drawTextWrapped(LOADING_BAR_TEXT_X, LOADING_BAR_TEXT_Y + ONE_LINE_SPACE,
-                                        "IP: " + WiFi.localIP().toString(), 2, LCD_WHITE, LCD_BLACK, true);
-
-        DisplayManager::drawLoadingBar(1.0F, LOADING_BAR_Y);
-
-        return true;
-    }
-
-    DisplayManager::drawTextWrapped(LOADING_BAR_TEXT_X, LOADING_BAR_TEXT_Y, "Failed to connect!", 2, LCD_WHITE,
-                                    LCD_BLACK, true);
-    Logger::warn("Failed to connect to WiFi", "WiFiManager");
-
-    DisplayManager::drawLoadingBar(1.0F, LOADING_BAR_Y);
-
-    startAccessPointMode();
-
-    return false;
-}
-
 auto WiFiManager::isConnected() -> bool { return WiFi.status() == WL_CONNECTED; }
-
-auto WiFiManager::getConnectedSSID() -> String { return WiFi.SSID(); }
 
 /**
  * @brief Starts the WiFi Access Point (AP) mode

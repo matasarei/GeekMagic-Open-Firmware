@@ -27,7 +27,6 @@ class NTPClient {
     NTPClient();
     void begin(uint32_t syncIntervalSeconds = 6 * 3600, uint8_t maxRetries = 3);
     void loop();
-    bool syncNow();
 
     bool lastSyncOk() const;
     time_t lastSyncTime() const;

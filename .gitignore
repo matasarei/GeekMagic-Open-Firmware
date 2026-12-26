@@ -41,6 +41,7 @@ idf.py*
 
 .pio/
 include/project_version.h
+include/clock/settings_page.h
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 config.json

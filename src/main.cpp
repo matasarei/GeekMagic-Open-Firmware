@@ -28,7 +28,6 @@
 #include "wireless/WiFiManager.h"
 #include "display/DisplayManager.h"
 #include "web/Webserver.h"
-#include "web/Api.h"
 #include "ntp/NTPClient.h"
 #include "boot/RescueMode.h"
 #include "clock/ClockApp.h"
@@ -105,15 +104,8 @@ void setup() {
     fsConfig.setAutoFormat(false);
     LittleFS.setConfig(fsConfig);
 
-    const bool littleFsMounted = LittleFS.begin();
-    bool littleFsReadyForStatic = littleFsMounted;
-
-    if (!littleFsMounted) {
-        Logger::error("Failed to mount LittleFS");
-        Logger::warn("LittleFS unavailable, static web UI disabled", "Global");
-    } else if (!LittleFS.exists("/web/index.html")) {
-        littleFsReadyForStatic = false;
-        Logger::warn("No web UI files, using the built-in page", "Global");
+    if (!LittleFS.begin()) {
+        Logger::error("Failed to mount LittleFS, settings cannot be saved");
     }
 
     SecureStorage::setSalt(KV_SALT_STR);
@@ -163,15 +155,8 @@ void setup() {
 
     DisplayManager::drawLoadingBar((float)step / TOTAL_STEPS, LOADING_BAR_Y);
 
-    registerApiEndpoints(webserver);
-
-    ClockPage::registerRoutes(webserver->raw(), !littleFsReadyForStatic);
+    ClockPage::registerRoutes(webserver->raw());
     UpdatePage::registerRoutes(webserver->raw(), false);
-
-    if (littleFsReadyForStatic) {
-        webserver->serveStaticC("/", "/web/index.html", "text/html");
-        webserver->registerGenericStaticFallback("/web", true);
-    }
 
     DisplayManager::drawLoadingBar(1.0F, LOADING_BAR_Y);
 
@@ -214,7 +199,6 @@ void loop() {
         ntpClient->loop();
     }
 
-    DisplayManager::update();
     ClockApp::loop();
 
     if (wifiManager != nullptr) {

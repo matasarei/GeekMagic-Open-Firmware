@@ -22,7 +22,6 @@
 
 #include <Arduino.h>
 #include <ESP8266WebServer.h>
-#include <LittleFS.h>
 #include <functional>
 
 /**
@@ -53,22 +52,14 @@ static int constexpr HTTP_CODE_INTERNAL_ERROR = 500;
 class Webserver {
    public:
     explicit Webserver(uint16_t port = 80);
-    static auto beginFS(bool formatIfFailed = false) -> bool;
     void begin();
     void handleClient();
     void on(const String& uri, HTTPMethod method, std::function<void()> handler);
     void on(const String& uri, std::function<void()> handler);
-    void serveStaticC(const char* uriC, const char* pathC, const char* contentTypeC = nullptr,
-                      int cacheSeconds = 86400);
-    void registerStaticDir(const String& fsDir, const String& uriPrefix, const String& contentType);
-    void registerGenericStaticFallback(const String& fsBasePath = "/web", bool excludeRoot = true);
-    void onNotFound(std::function<void()> handler);
     ESP8266WebServer& raw();
 
    private:
     ESP8266WebServer _server;
-
-    static const char* guessContentTypeC(const char* path);
 };
 
 #endif  // WEB_SERVER_H
