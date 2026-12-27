@@ -28,6 +28,7 @@
 #include <fire.h>
 #include <lava.h>
 #include <life.h>
+#include <galaxy.h>
 #include <matrix.h>
 #include <planet.h>
 #include <scene.h>
@@ -471,6 +472,21 @@ static void drawLava(uint32_t elapsed) {
     pushLines([&lava](int y, uint16_t* line) { lavaLine(lava, y, line); });
 }
 
+static void drawGalaxy(uint32_t elapsed) {
+    static_assert(sizeof(Galaxy) <= kBufBytes && kGalaxyW == kW, "the galaxy must fit into the picture buffer");
+    auto& galaxy = *reinterpret_cast<Galaxy*>(buffer);
+    if (!demoReady) {
+        galaxyReset(galaxy, micros());
+        demoReady = true;
+        yield();
+    }
+    galaxyColours(galaxy, level);
+    galaxyStep(galaxy, elapsed);
+    yield();
+
+    pushLines([&galaxy](int y, uint16_t* line) { galaxyLine(galaxy, y, line); });
+}
+
 static void drawDemo(time_t now) {
     const LocalTime local = localTime(now, config.utcOffset);
     bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
@@ -514,6 +530,8 @@ static void drawDemo(time_t now) {
         drawAurora(elapsed);
     } else if (demo == ClockApp::DEMO_LAVA) {
         drawLava(elapsed);
+    } else if (demo == ClockApp::DEMO_GALAXY) {
+        drawGalaxy(elapsed);
     } else {
         drawMatrix(elapsed, changed);
     }
