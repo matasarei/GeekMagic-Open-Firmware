@@ -114,11 +114,6 @@ static void sendPage(ESP8266WebServer& server) {
     String info = F("Version ");
     info += PROJECT_VER_STR;
     info += RescueMode::isActive() ? F("<br>Rescue mode: the clock failed to start several times") : F("");
-    info += F("<br>Free memory: ");
-    info += ESP.getFreeHeap();  // NOLINT(readability-static-accessed-through-instance)
-    info += F(" bytes<br>Room for an update: ");
-    info += ESP.getFreeSketchSpace();  // NOLINT(readability-static-accessed-through-instance)
-    info += F(" bytes");
     if (wifiManager != nullptr && wifiManager->isApMode()) {
         info += F("<br><b>");
         info += wifiManager->problem();

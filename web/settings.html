@@ -11,12 +11,13 @@ input[type=checkbox]{width:20px;height:20px;margin:0 10px 0 0;vertical-align:-3p
 .nav{display:flex;align-items:center;min-height:52px;box-sizing:border-box;padding:8px 16px;border:1px solid #3c4a54;border-radius:8px;background:#222c34;color:inherit;text-decoration:none}.nav:active{background:#2c3841}
 .nav span{margin-left:auto;color:#9aa7ae}.nav:after{content:"";width:9px;height:9px;margin-left:12px;border:solid #9aa7ae;border-width:3px 3px 0 0;transform:rotate(45deg)}
 #w{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#w button{padding:14px 6px}#w svg{display:block;margin:0 auto 6px}
-#w [aria-pressed=true]{border-color:#ffb95e;background:#33291a;color:#ffd9a3}
+#t{margin-top:10px}#t[hidden]{display:none}#w [aria-pressed=true],#t [aria-pressed=true]{border-color:#ffb95e;background:#33291a;color:#ffd9a3}
 </style></head><body><h1>Cube Remix</h1><p id="now">Loading...</p>
 <h2>What the clock shows</h2><div id="w">
 <button data-show="0"><svg width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="17" cy="17" r="13"/><path d="M17 9v8l5 4"/></svg>Clock</button>
 <button data-show="2"><svg width="58" height="34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="17" r="11"/><path d="M14 10v7l4 3"/><rect x="33" y="6" width="22" height="22" rx="4"/><path d="M34 24l7-8 5 5 3-3 5 5"/></svg>Clock + photos</button>
 <button data-show="1"><svg width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="26" height="26" rx="5"/><path d="M5 25l8-9 6 6 4-4 6 6"/><circle cx="21" cy="12" r="2"/></svg>Photos</button></div>
+<div id="t" class="row" role="group" aria-label="Change every" hidden><button data-every="30">30 seconds</button><button data-every="60">60 seconds</button></div>
 <p><small id="x"></small></p>
 <a class="nav" href="/gallery">Manage photos<span id="pc"></span></a>
 <h2>Demo mode</h2><div class="row"><select id="mz" aria-label="Demo"><option value="0">Matrix<option value="1">Fire<option value="2">Earth<option value="3">Game of Life<option value="4">Northern lights<option value="5">Lava lamp<option value="6">Galaxy</select><button id="mx">Start</button></div>
@@ -33,29 +34,34 @@ input[type=checkbox]{width:20px;height:20px;margin:0 10px 0 0;vertical-align:-3p
 <label for="nb">Backlight at night: <b id="bv"></b></label><input type="range" id="nb" min="10" max="100" step="5">
 <small>Move a slider and the clock shows it for 8 seconds. Press Save to keep it. New Year is never dimmed.</small><h2>Clock</h2><label><input type="checkbox" id="hh">12-hour time</label>
 <label><input type="checkbox" id="ho">Holiday animations</label>
-<small>Fireworks at New Year, a tree from 20 December to 6 January, and scenes for 15 special days, from Lunar New Year to Saint Nicholas. They take turns with the weather.</small>
-<label for="ea">Easter</label><select id="ea"><option value="3">Both<option value="1">Western<option value="2">Orthodox</select>
+<small>Fireworks at New Year, a tree from 20 December to 6 January, and scenes for more special days, from Lunar New Year to Halloween. They take turns with the weather.</small>
+<div id="cb"><label><input type="checkbox" id="ch">Church holidays</label>
+<small>Saint Nicholas, Christmas and Easter.</small>
+<div id="cd"><label for="ea">Christmas and Easter by</label><select id="ea"><option value="3">Both calendars<option value="1">Western calendar, 25 December<option value="2">Orthodox calendar, 7 January</select></div></div>
 <label for="bd">Birthdays (day.month)</label><input id="bd" maxlength="71" placeholder="24.08, 15.03" autocomplete="off">
 <small>A cake on these days. They stay on the clock.</small>
 <button class="go">Save</button><p id="m" role="status"></p></form>
 <h2>Try a scene</h2><label><input type="checkbox" id="pn">As at night</label><div id="p"></div>
-<h2>More</h2><a class="nav" href="/update">Wi-Fi and firmware</a><p><small id="i"></small></p><script>
+<h2>More</h2><a class="nav" href="/update">Wi-Fi and firmware<span></span></a><p><small id="i"></small></p><script>
 const $=i=>document.getElementById(i),hm=m=>String(m/60|0).padStart(2,0)+':'+String(m%60).padStart(2,0);let place=null;
 const say=t=>$('m').textContent=t,post=(u,d)=>fetch(u,{method:'POST',body:new URLSearchParams(d)});
+const church=()=>{$('cb').hidden=!$('ho').checked;$('cd').hidden=!$('ch').checked};$('ho').onchange=$('ch').onchange=church;
 const level=()=>{$('nv').textContent=$('nl').value+'%';$('bv').textContent=$('nb').value+'%';$('dv').textContent=$('db').value+'%';$('wv').textContent=$('wa').value+'%'};
 const show=(scene,night)=>post('/preview',{scene,night,level:$('nl').value,light:$(night?'nb':'db').value,warmth:$('wa').value}).catch(()=>say('The clock does not answer.'));
 $('nl').oninput=$('nb').oninput=$('db').oninput=$('wa').oninput=level;$('db').onchange=$('wa').onchange=()=>show('now',0);$('nl').onchange=$('nb').onchange=()=>show('now',1);
-const modes=document.querySelectorAll('#w button'),mode=(d)=>{modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.show==d.show));$('pc').textContent=d.photos||'none yet';
-$('x').textContent=d.show&&!d.photos?'Add a photo first. Until then the clock stays.':['The clock and the weather, no photos.','A new random photo every minute.','One minute clock, one minute a random photo.'][d.show]};
-modes.forEach(b=>b.onclick=async()=>{try{const r=await post('/gallery',{show:b.dataset.show});if(!r.ok)throw 0;await load()}catch(e){$('x').textContent='The clock does not answer.'}});
+const modes=document.querySelectorAll('#w button'),times=document.querySelectorAll('#t button');let now={};
+const mode=(d)=>{now=d;modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.show==d.show));$('t').hidden=!d.show;times.forEach(b=>b.setAttribute('aria-pressed',b.dataset.every==d.every));$('pc').textContent=d.photos||'none yet';
+$('x').textContent=d.show&&!d.photos?'Add a photo first. Until then the clock stays.':['The clock and the weather, no photos.',`A new random photo every ${d.every} seconds.`,`The clock and a random photo change every ${d.every} seconds.`][d.show]};
+const turn=async(show,every)=>{try{const r=await post('/gallery',{show,every});if(!r.ok)throw 0;await load()}catch(e){$('x').textContent='The clock does not answer.'}};
+modes.forEach(b=>b.onclick=()=>turn(b.dataset.show,now.every||60));times.forEach(b=>b.onclick=()=>turn(now.show,b.dataset.every));
 function status(d){mode(d);const w=d.weather;$('now').textContent=!d.place?'Choose your city to start the clock.':
 w?`${w.temp}°C outside, updated ${Math.round(w.age/60)} min ago`:'Waiting for the weather';
 demo=d.demo>=0;if(demo)$('mz').value=d.demo;$('mx').textContent=demo?'Stop':'Start';
 if(d.problem)$('now').textContent+='. '+d.problem+'.';
-$('i').textContent=`Version ${d.version}. Free memory ${d.free} bytes, largest piece ${d.largest}. Frame ${d.frame} ms. Wi-Fi signal ${d.signal} dBm, lost ${d.wifiDrops} times. Last start: ${d.restart}.`}
+$('i').textContent=`Version ${d.version}. Free memory: ${(d.free/1024).toFixed(1)} KB. Wi-Fi signal: ${d.signal>-68?'good':d.signal>-77?'fair':'weak'}.`}
 async function load(all){const d=await(await fetch('/clock.json')).json();status(d);if(!all)return;
 $('c').textContent=d.place||'none';$('ns').value=hm(d.nightStart);$('ne').value=hm(d.nightEnd);$('nl').value=d.nightLevel;$('nb').value=d.nightLight;$('db').value=d.dayLight;$('wa').value=d.warmth;
-$('hh').checked=d.h12;$('ho').checked=d.holidays;$('ea').value=d.easter;$('bd').value=d.dates;level()}
+$('hh').checked=d.h12;$('ho').checked=d.holidays;$('ch').checked=d.church;$('ea').value=d.easter;church();$('bd').value=d.dates;level()}
 async function search(){const q=$('q').value.trim();if(q.length<2)return;$('r').textContent='Searching...';try{
 const d=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&name='+encodeURIComponent(q))).json();
 $('r').textContent=d.results?'':'Nothing found. Try the English name.';(d.results||[]).forEach(x=>{
@@ -65,12 +71,12 @@ say('Press Save to use this city.')};$('r').append(b)})}
 catch(e){$('r').textContent='No internet on this phone or computer. Connect it to your home Wi-Fi first.'}}
 $('s').onclick=search;$('q').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();search()}};
 $('f').onsubmit=async e=>{e.preventDefault();const d={from:$('ns').value,to:$('ne').value,level:$('nl').value,light:$('nb').value,day:$('db').value,warmth:$('wa').value,
-h12:+$('hh').checked,holidays:+$('ho').checked,easter:$('ea').value,dates:$('bd').value};if(place)Object.assign(d,{place:place.name,lat:place.lat,lon:place.lon,
+h12:+$('hh').checked,holidays:+$('ho').checked,church:+$('ch').checked,easter:$('ea').value,dates:$('bd').value};if(place)Object.assign(d,{place:place.name,lat:place.lat,lon:place.lon,
 offset:-new Date().getTimezoneOffset()*60});
 try{const r=await post('/clock',d);say(await r.text());if(r.ok)place=null}catch(e){say('The clock does not answer.')}};
 let demo=false;const run=on=>post('/demo',{show:on?$('mz').value:-1}).then(()=>{demo=on;$('mx').textContent=on?'Stop':'Start'}).catch(()=>say('The clock does not answer.'));
 $('mx').onclick=()=>run(!demo);$('mz').onchange=()=>{if(demo)run(true)};
-[['tree','Tree'],['fireworks','Fireworks'],['clear','Clear'],['clouds','Clouds'],['rain','Rain'],['snow','Snow'],['fog','Fog'],
+[['tree','Tree'],['bells','Christmas'],['fireworks','Fireworks'],['clear','Clear'],['clouds','Clouds'],['rain','Rain'],['snow','Snow'],['fog','Fog'],
 ['storm','Storm'],['programmer','</>'],['pi','Pi'],['sabers','4 May'],['pumpkin','Halloween'],['hearts','Hearts'],['rocket','Rocket'],['flowers','Flowers'],['eggs','Easter'],['cake','Birthday'],['fools','1 April'],['meteors','Perseids'],['cat','Friday 13th'],['globe','Earth Day'],['boot','St Nicholas'],['beer','Oktoberfest'],['dragon','Lunar New Year']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
 b.onclick=()=>show(n,+$('pn').checked);$('p').append(b)});
 load(1).catch(()=>$('now').textContent='The clock does not answer.');setInterval(()=>load(0).catch(()=>{}),5000)

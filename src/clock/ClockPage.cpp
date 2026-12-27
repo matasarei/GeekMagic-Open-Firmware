@@ -60,9 +60,11 @@ static void sendStatus(ESP8266WebServer& server) {
     doc["warmth"] = s.warmth;
     doc["h12"] = s.h12;
     doc["holidays"] = s.holidays;
+    doc["church"] = s.church;
     doc["easter"] = s.easter;
     doc["dates"] = s.dates;
     doc["show"] = s.show;
+    doc["every"] = s.every;
     doc["photos"] = Gallery::count();
     if (now.hasWeather) {
         doc["weather"]["temp"] = now.weather.temp;
@@ -135,6 +137,7 @@ static void save(ESP8266WebServer& server) {
         ok = readNumber(server.arg("easter"), easter) && easter >= 1 && easter <= 3;
         strlcpy(changed.dates, dates.c_str(), sizeof(changed.dates));
         changed.easter = static_cast<uint8_t>(easter);
+        changed.church = server.arg("church") == "1";
     }
 
     if (ok && server.hasArg("place")) {

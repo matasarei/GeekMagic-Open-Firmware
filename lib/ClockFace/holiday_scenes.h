@@ -129,6 +129,7 @@ void eggs(uint32_t ms) { still(PICTURE_EGGS); petals(ms, 24, 3); }
 void cake(uint32_t ms) { still(PICTURE_CAKE); confetti(ms, 5); }
 void fools(uint32_t ms) { still(PICTURE_FOOLS); confetti(ms, 4); }
 void boot(uint32_t ms) { still(PICTURE_BOOT); flakes(ms, 15); }
+void bells(uint32_t ms) { still(PICTURE_BELLS); flakes(ms, 15); }
 void christmas(uint32_t ms) { still(PICTURE_TREE); flakes(ms, 15); }
 void beer(uint32_t ms) {                               // bubbles rise in the beer and behind the mug
   still(PICTURE_BEER); under = false;
@@ -194,6 +195,6 @@ int pictureOf(Holiday h) {                             // -1: drawn with the col
   switch (h) {
     case HOLIDAY_TREE: return PICTURE_TREE; case HOLIDAY_PROGRAMMER: return PICTURE_PROGRAMMER; case HOLIDAY_PI: return PICTURE_PI; case HOLIDAY_PUMPKIN: return PICTURE_PUMPKIN; case HOLIDAY_HEARTS: return PICTURE_HEARTS;
     case HOLIDAY_ROCKET: return PICTURE_ROCKET; case HOLIDAY_FLOWERS: return PICTURE_FLOWERS; case HOLIDAY_EGGS: return PICTURE_EGGS; case HOLIDAY_CAKE: return PICTURE_CAKE; case HOLIDAY_FOOLS: return PICTURE_FOOLS;
-    case HOLIDAY_CAT: return PICTURE_CAT; case HOLIDAY_BOOT: return PICTURE_BOOT; case HOLIDAY_BEER: return PICTURE_BEER; case HOLIDAY_DRAGON: return PICTURE_DRAGON; default: return -1;
+    case HOLIDAY_CAT: return PICTURE_CAT; case HOLIDAY_BOOT: return PICTURE_BOOT; case HOLIDAY_BEER: return PICTURE_BEER; case HOLIDAY_DRAGON: return PICTURE_DRAGON; case HOLIDAY_BELLS: return PICTURE_BELLS; default: return -1;
   }
 }

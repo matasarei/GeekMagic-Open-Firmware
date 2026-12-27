@@ -1,6 +1,7 @@
 #include "../../lib/ClockFace/scene.h"
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 static int bad; 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); bad++; } } while (0)
 static State at(int y, int m, int d, int h, int mi) { State s{}; s.year=y; s.month=m; s.day=d; s.hour=h; s.minute=mi; s.level=255; s.isDay=true; return s; }
@@ -23,7 +24,12 @@ int main() {
   for (auto& e : east) { CHECK(easter(e[0], e[1], e[2], 2)); }
   CHECK(!easter(2027,3,28,2)); CHECK(!easter(2027,5,2,1)); CHECK(!easter(2027,3,29,3));
   for (int y = 2000; y < 2100; y++) for (int k = 0; k < 2; k++) { int d = easterDay(y, k); CHECK(d >= -9 && d <= 39); }
-  const int days[][3] = {{9,13,HOLIDAY_PROGRAMMER},{3,14,HOLIDAY_PI},{5,4,HOLIDAY_SABERS},{10,31,HOLIDAY_PUMPKIN},{2,14,HOLIDAY_HEARTS},{4,12,HOLIDAY_ROCKET},{3,8,HOLIDAY_FLOWERS},{4,1,HOLIDAY_FOOLS},{8,12,HOLIDAY_METEORS},{8,13,HOLIDAY_CAT},{4,22,HOLIDAY_GLOBE},{12,6,HOLIDAY_BOOT},{9,18,HOLIDAY_BEER},{2,6,HOLIDAY_DRAGON}};
+  // Church holidays only if they are wanted, by the calendars that are wanted; the tree is for New Year and stays
+  { auto church = [&](int y, int m, int d, int kind, Holiday h) { State s = at(y,m,d,12,1); s.easter = kind; return on(s, h); };
+    for (int kind = 0; kind < 4; kind++) { CHECK(church(2026,12,25,kind,HOLIDAY_BELLS) == (kind & 1 ? 120 : 0)); CHECK(church(2027,1,7,kind,HOLIDAY_BELLS) == (kind & 2 ? 240 : 0)); CHECK(church(2026,12,25,kind,HOLIDAY_TREE) == (kind & 1 ? 120 : 240)); CHECK(church(2026,12,6,kind,HOLIDAY_BOOT) == (kind ? 240 : 0)); }
+    for (int d : {24, 26}) CHECK(church(2026,12,d,3,HOLIDAY_BELLS) == 0); for (int d : {6, 8}) CHECK(church(2027,1,d,3,HOLIDAY_BELLS) == 0);
+    for (int m = 1; m <= 12; m++) for (int d = 1; d <= 30; d++) CHECK(!church(2027,m,d,0,HOLIDAY_EGGS) && !church(2027,m,d,0,HOLIDAY_BELLS) && !church(2027,m,d,0,HOLIDAY_BOOT)); }
+  const int days[][3] = {{9,13,HOLIDAY_PROGRAMMER},{3,14,HOLIDAY_PI},{5,4,HOLIDAY_SABERS},{10,31,HOLIDAY_PUMPKIN},{2,14,HOLIDAY_HEARTS},{4,12,HOLIDAY_ROCKET},{3,8,HOLIDAY_FLOWERS},{4,1,HOLIDAY_FOOLS},{8,12,HOLIDAY_METEORS},{8,13,HOLIDAY_CAT},{4,22,HOLIDAY_GLOBE},{9,18,HOLIDAY_BEER},{2,6,HOLIDAY_DRAGON}};
   for (auto& d : days) { CHECK(on(at(2027,d[0],d[1],12,1), (Holiday)d[2]) == 240); if (d[1] > 1) CHECK(on(at(2027,d[0],d[1]-1,12,1), (Holiday)d[2]) == 0); }
   const int fest[][2] = {{2023,16},{2024,21},{2025,20},{2026,19}}, lunar[][3] = {{2026,2,17},{2028,1,26},{2029,2,13},{2033,1,31},{2034,2,19},{2060,2,2}};
   for (auto& f : fest) CHECK(on(at(f[0],9,f[1],12,1), HOLIDAY_BEER) == 240); for (int y = 2024; y < 2070; y++) { int n = 0, l = 0; for (int d = 1; d <= 30; d++) n += on(at(y,9,d,12,1), HOLIDAY_BEER) > 0; for (int d = 20; d <= 51; d++) l += on(at(y, d > 31 ? 2 : 1, d > 31 ? d - 31 : d, 12, 1), HOLIDAY_DRAGON) > 0; CHECK(n == 1); CHECK(l == (y >= 2026 && y <= 2060)); }

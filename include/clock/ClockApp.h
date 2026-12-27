@@ -63,6 +63,9 @@ class ClockApp {
     /** Show one photo for ten seconds, over everything else. */
     static void showPhoto(int number);
 
+    /** Begin with a photo now, so that a change of the photo settings can be seen at once. */
+    static void startPhotos();
+
     static const ClockSettings& settings();
     static bool saveSettings(const ClockSettings& changed);
     static Status status();

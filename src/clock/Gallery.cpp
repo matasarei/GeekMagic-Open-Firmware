@@ -21,10 +21,12 @@
 
 #include <LittleFS.h>
 #include <bitset>
+#include <vector>
 
 #include "clock/ClockApp.h"
 #include "clock/gallery_page.h"
 #include "display/DisplayManager.h"
+#include "display/ScreenFeed.h"
 #include "update/UpdatePage.h"
 
 static constexpr const char* FOLDER = "/photos";
@@ -46,8 +48,8 @@ static auto pathOf(int number) -> String { return String(FOLDER) + '/' + number 
 
 static auto readFile(void* from, uint8_t* to, int bytes) -> int { return static_cast<File*>(from)->read(to, bytes); }
 
-static auto freeBytes() -> size_t {
-    FSInfo info;
+static auto freeBytes(FSInfo& info) -> size_t {
+    info = {};
     if (!LittleFS.info(info) || info.totalBytes < info.usedBytes + KEEP_FREE) {
         return 0;
     }
@@ -92,20 +94,24 @@ auto Gallery::next() -> int {
 
 auto Gallery::draw(int number, Photo& memory, uint8_t level) -> bool {
     File file = LittleFS.open(pathOf(number), "r");
-    if (!file || !photoOpen(memory, readFile, &file)) {
+    if (!file || !photoOpen(memory, readFile, &file, level)) {
         return false;
     }
 
     auto* gfx = static_cast<Arduino_TFT*>(DisplayManager::getGfx());
     int y = 0;
-    for (int rows = photoBand(memory, level); rows > 0; rows = photoBand(memory, level)) {
-        gfx->startWrite();
-        gfx->writeAddrWindow(0, static_cast<int16_t>(y), kPhotoW, rows);
-        gfx->writePixels(memory.band, rows * kPhotoW);
-        gfx->endWrite();
-        y += rows;
+    gfx->startWrite();
+    gfx->writeAddrWindow(0, 0, kPhotoW, kPhotoW);
+    for (int rows = photoBand(memory); rows > 0; rows = photoBand(memory)) {
+        for (int row = 0; row < rows; row++, y++) {
+            uint16_t* line = memory.lines[y & 1];
+            photoLine(memory, row, line);
+            ScreenFeed::start(line);
+        }
         yield();
     }
+    ScreenFeed::finish();
+    gfx->endWrite();
 
     return y == kPhotoW;
 }
@@ -139,7 +145,10 @@ static void sendList(ESP8266WebServer& server) {
     json += F(",\"most\":");
     json += Gallery::MOST;
     json += F(",\"free\":");
-    json += freeBytes();
+    FSInfo storage;
+    json += freeBytes(storage);
+    json += F(",\"total\":");
+    json += storage.totalBytes;
     json += F(",\"photos\":[");
     bool first = true;
     Dir dir = LittleFS.openDir(FOLDER);
@@ -201,11 +210,12 @@ static void receive(ESP8266WebServer& server) {
     if (part.status == UPLOAD_FILE_START) {
         uploadBytes = 0;
         uploadError = nullptr;
+        FSInfo storage;
         if (!UpdatePage::allowed(server)) {
             uploadError = "Not allowed.";
         } else if (present.all()) {
             uploadError = "The gallery is full. Remove a photo first.";
-        } else if (freeBytes() < kPhotoBytes) {
+        } else if (freeBytes(storage) < kPhotoBytes) {
             uploadError = "The storage is full. Remove a photo first.";
         } else {
             upload = LittleFS.open(NEW_NAME, "w");
@@ -256,7 +266,39 @@ static void finishUpload(ESP8266WebServer& server) {
     server.send(HTTP_OK, "text/plain", String(number));
 }
 
+/**
+ * @brief Lists the GIFs that the stock firmware left behind, or removes them
+ *
+ * Only on request: they are of no use here, but somebody may want to go back to the stock firmware. Its other files
+ * stay in any case.
+ */
+static void oldGifs(ESP8266WebServer& server, bool remove) {
+    if (locked(server)) {
+        return;
+    }
+    String text;
+    for (const char* folder : {"/image", "/gif"}) {
+        std::vector<String> names;  // first the names: the folder must not change while it is read
+        Dir dir = LittleFS.openDir(folder);
+        while (dir.next()) {
+            if (dir.isFile() && dir.fileName().endsWith(F(".gif"))) {
+                names.push_back(String(folder) + '/' + dir.fileName());
+                text += String(dir.fileSize()) + ' ' + names.back() + '\n';
+            }
+        }
+        for (const String& name : names) {
+            if (remove && !LittleFS.remove(name)) {
+                text += "not removed: " + name + '\n';
+            }
+            yield();
+        }
+    }
+    server.send(HTTP_OK, "text/plain", text);
+}
+
 void Gallery::registerRoutes(ESP8266WebServer& server) {
+    server.on("/gifs", HTTP_GET, [&server]() { oldGifs(server, false); });
+    server.on("/gifs", HTTP_POST, [&server]() { oldGifs(server, server.arg("do") == "remove"); });
     server.on("/gallery", HTTP_GET, [&server]() {
         if (!locked(server)) {
             server.sendHeader("Content-Encoding", "gzip");
@@ -270,7 +312,13 @@ void Gallery::registerRoutes(ESP8266WebServer& server) {
         const String show = server.arg("show");
         ClockSettings changed = ClockApp::settings();
         changed.show = static_cast<uint8_t>(show[0] - '0');
+        if (server.hasArg("every")) {
+            changed.every = static_cast<uint16_t>(constrain(server.arg("every").toInt(), 0L, 65535L));
+        }
         const bool good = show.length() == 1 && ClockApp::saveSettings(changed);
+        if (good) {
+            ClockApp::startPhotos();
+        }
         server.send(good ? HTTP_OK : HTTP_BAD, "text/plain", good ? F("Saved.") : F("The clock could not save this."));
     });
     server.on("/photos", HTTP_GET, [&server]() { sendList(server); });

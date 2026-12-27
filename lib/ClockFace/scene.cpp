@@ -194,7 +194,8 @@ Holiday activeHoliday(const State& s) {
   add(m == 3 && d == 14, HOLIDAY_PI); add(m == 5 && d == 4, HOLIDAY_SABERS); add(m == 10 && d == 31, HOLIDAY_PUMPKIN);
   add(m == 2 && d == 14, HOLIDAY_HEARTS); add(m == 4 && d == 12, HOLIDAY_ROCKET); add(m == 3 && d == 8, HOLIDAY_FLOWERS);
   add(m == 4 && d == 1, HOLIDAY_FOOLS); add(m == 8 && d == 12, HOLIDAY_METEORS); add(d == 13 && day % 7 == 1, HOLIDAY_CAT);      // 1970 began on a Thursday
-  add(m == 4 && d == 22, HOLIDAY_GLOBE); add(m == 12 && d == 6, HOLIDAY_BOOT);
+  add(m == 4 && d == 22, HOLIDAY_GLOBE); add(s.easter && m == 12 && d == 6, HOLIDAY_BOOT);
+  add(((s.easter & EASTER_WESTERN) && m == 12 && d == 25) || ((s.easter & EASTER_ORTHODOX) && m == 1 && d == 7), HOLIDAY_BELLS);
   add(m == 9 && d >= 16 && d <= 22 && day % 7 == 2, HOLIDAY_BEER);      // the Saturday after 15 September
   static const uint8_t moonYear[] = {48,37,26,44,34,23,42,31,50,39,28,46,35,24,43,32,22,41,30,48,37,26,45,33,23,42,32,50,39,28,46,35,24,43,33};      // Lunar New Year 2026..2060, day of the year
   add(s.year >= 2026 && s.year <= 2060 && day - days(s.year, 1, 1) + 1 == moonYear[s.year >= 2026 && s.year <= 2060 ? s.year - 2026 : 0], HOLIDAY_DRAGON);
@@ -214,7 +215,7 @@ int easterDay(int y, bool orthodox) {
 void drawScene(const State& s, uint8_t* buf) {
   B = buf; under = false; clear();
   Holiday h = activeHoliday(s);
-  static void (*const scenes[])(uint32_t) = {programmer, pi, sabers, pumpkin, hearts, rocket, flowers, eggs, cake, fools, meteors, cat, globe, boot, beer, dragon};
+  static void (*const scenes[])(uint32_t) = {programmer, pi, sabers, pumpkin, hearts, rocket, flowers, eggs, cake, fools, meteors, cat, globe, boot, beer, dragon, bells};
   if (h == HOLIDAY_TREE) christmas(s.ms);
   else if (h == HOLIDAY_FIREWORKS) fireworks(s.ms);
   else if (h >= HOLIDAY_PROGRAMMER) scenes[h - HOLIDAY_PROGRAMMER](s.ms);

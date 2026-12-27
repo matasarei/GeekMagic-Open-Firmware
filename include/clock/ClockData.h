@@ -49,8 +49,10 @@ struct ClockSettings {
     uint8_t warmth = 0;       // percent, by day; nights are at least half warm
     bool h12 = false;
     bool holidays = true;
-    uint8_t easter = 3;       // EasterKind: 1 western, 2 orthodox, 3 both
-    uint8_t show = 0;         // 0 clock, 1 photos, 2 both, a minute each
+    bool church = false;      // Christmas, Easter and Saint Nicholas
+    uint8_t easter = 3;       // EasterKind, for Christmas too: 1 western, 2 orthodox, 3 both
+    uint8_t show = 0;         // 0 clock, 1 photos, 2 both in turns
+    uint16_t every = 60;      // seconds until the next photo, or for each turn
     char dates[DATES_SIZE] = "";  // birthdays, "24.08, 15.03"
 
     bool hasPlace() const { return place[0] != '\0'; }

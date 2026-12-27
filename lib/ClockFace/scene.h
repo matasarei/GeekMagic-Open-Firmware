@@ -21,7 +21,7 @@ const uint8_t kNoWeather = 255;    // State::wmo while the weather is unknown
 
 enum Holiday : uint8_t { HOLIDAY_AUTO, HOLIDAY_OFF, HOLIDAY_TREE, HOLIDAY_FIREWORKS, HOLIDAY_PROGRAMMER, HOLIDAY_PI, HOLIDAY_SABERS,
   HOLIDAY_PUMPKIN, HOLIDAY_HEARTS, HOLIDAY_ROCKET, HOLIDAY_FLOWERS, HOLIDAY_EGGS, HOLIDAY_CAKE, HOLIDAY_FOOLS,
-  HOLIDAY_METEORS, HOLIDAY_CAT, HOLIDAY_GLOBE, HOLIDAY_BOOT, HOLIDAY_BEER, HOLIDAY_DRAGON, HOLIDAY_COUNT };
+  HOLIDAY_METEORS, HOLIDAY_CAT, HOLIDAY_GLOBE, HOLIDAY_BOOT, HOLIDAY_BEER, HOLIDAY_DRAGON, HOLIDAY_BELLS, HOLIDAY_COUNT };
 enum EasterKind : uint8_t { EASTER_WESTERN = 1, EASTER_ORTHODOX = 2, EASTER_BOTH = 3 };
 
 struct State {
@@ -30,7 +30,7 @@ struct State {
   int8_t temp; uint8_t wmo; uint8_t wind;   // Celsius, WMO weather code or kNoWeather, km/h
   bool isDay, event, h12;
   Holiday holiday;
-  uint8_t easter;                    // EasterKind
+  uint8_t easter;                    // EasterKind, also for Christmas; 0 without church holidays
   bool birthday;                     // today is one of the user's own dates
   uint8_t level;                     // picture brightness 0..255; the backlight is never dimmed
   uint8_t warmth;                    // 0 neutral .. 100 candle light

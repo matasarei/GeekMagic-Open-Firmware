@@ -25,9 +25,10 @@ label{display:block;margin-top:12px}input[type=range]{width:100%}.row{display:fl
 const $=i=>document.getElementById(i),say=(t,bad)=>{$('m').textContent=t;$('m').className=bad?'bad':''},lost='The clock does not answer.';
 const post=async(u,d)=>{const r=await fetch(u,{method:'POST',body:d instanceof FormData?d:new URLSearchParams(d)});if(!r.ok)throw Error(await r.text());return r.text()};
 const fail=e=>say(e instanceof TypeError?lost:e.message,1),src=([n,b])=>`/photo?n=${n}&v=${b}`;let list={photos:[]},open;
-function draw(){const p=list.photos,room=Math.min(list.most-p.length,list.free/16384|0);$('n').textContent=list.demo>=0?'A demo is running. The photos wait until you stop it in Settings.':p.length?['The photos are off now. Turn them on in Settings.','The clock shows a new random photo every minute.','The clock and a random photo take turns every minute.'][list.show]:'Add your first photo. Black places are see-through on the crystal.';$('a').disabled=room<1;
+const mb=n=>+(n/1048576).toFixed(1);
+function draw(){const p=list.photos,room=Math.min(list.most-p.length,list.free/16384|0);$('n').textContent=list.demo>=0?'A demo is running. The photos wait until you stop it in Settings.':p.length?['The photos are off now. Turn them on in Settings.','The clock shows your photos in random order.','The clock and a random photo take turns.'][list.show]:'Add your first photo. Black places are see-through on the crystal.';$('a').disabled=room<1;
 $('g').replaceChildren(...p.map((q,i)=>{const b=document.createElement('button'),m=new Image;b.setAttribute('aria-label','Photo '+(i+1));m.loading='lazy';m.alt='';m.src=src(q);b.append(m);b.onclick=()=>view(q);return b}));
-$('s').hidden=!list.most;$('s').querySelector('i').style.width=p.length/(p.length+room||1)*100+'%';$('s').querySelector('small').textContent=`${p.length} ${p.length==1?'photo':'photos'}, room for about ${room} more`}
+$('s').hidden=!list.most;$('s').querySelector('i').style.width=p.length/(p.length+room||1)*100+'%';$('s').querySelector('small').textContent=`${p.length} ${p.length==1?'photo':'photos'}, room for about ${room} more (${mb(list.free)} of ${mb(list.total)} MB free)`}
 const load=async()=>{list=await(await fetch('/photos')).json();draw()};
 function view(q){open=q;$('v').querySelector('img').src=src(q);$('rm').textContent='Remove';$('v').showModal()}
 $('cl').onclick=()=>$('v').close();$('sh').onclick=()=>post('/photo',{n:open[0],do:'show'}).then(()=>{$('v').close();say('The clock shows it for ten seconds.')}).catch(e=>{$('v').close();fail(e)});

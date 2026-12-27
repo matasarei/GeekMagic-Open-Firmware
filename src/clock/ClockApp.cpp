@@ -110,6 +110,7 @@ static constexpr Preview PREVIEWS[] = {
     {"hearts", HOLIDAY_HEARTS, 0}, {"rocket", HOLIDAY_ROCKET, 0}, {"flowers", HOLIDAY_FLOWERS, 0}, {"eggs", HOLIDAY_EGGS, 0},
     {"cake", HOLIDAY_CAKE, 0}, {"fools", HOLIDAY_FOOLS, 0}, {"meteors", HOLIDAY_METEORS, 0}, {"cat", HOLIDAY_CAT, 0},
     {"globe", HOLIDAY_GLOBE, 0}, {"boot", HOLIDAY_BOOT, 0}, {"beer", HOLIDAY_BEER, 0}, {"dragon", HOLIDAY_DRAGON, 0},
+    {"bells", HOLIDAY_BELLS, 0},
 };
 static constexpr Preview BRIGHTNESS_PREVIEW = {"now", HOLIDAY_AUTO, 0};  // the real scene, only the brightness changes
 static const Preview* previewScene = nullptr;
@@ -127,7 +128,8 @@ static constexpr int CELLS_PER_YIELD = 12;
 static constexpr uint32_t CHOSEN_PHOTO_MS = 10000;
 
 static int photo = -1;
-static long photoMinute = 0;  // when this photo was chosen
+static long photoTurnNumber = 0;  // when this photo was chosen
+static time_t photosStart = 0;    // the turns are counted from here; the odd ones are for the photos
 static int chosenPhoto = -1;  // from the gallery page
 static uint32_t chosenMs = 0;
 static bool photoShown = false;  // the clock has to be drawn again after it
@@ -146,8 +148,10 @@ static auto writeSettings(const ClockSettings& s) -> bool {
     doc["warmth"] = s.warmth;
     doc["h12"] = s.h12;
     doc["holidays"] = s.holidays;
+    doc["church"] = s.church;
     doc["easter"] = s.easter;
     doc["show"] = s.show;
+    doc["every"] = s.every;
     doc["dates"] = s.dates;
 
     // Write a new file and swap it in, so a power cut cannot leave half a file
@@ -532,27 +536,29 @@ static auto applyBrightness(time_t now) -> bool {
     return changed;
 }
 
+static auto turnNumber(time_t now) -> long { return static_cast<long>((now - photosStart) / config.every); }
+
 /**
- * @brief Whether it is the turn of the photos: every other minute, always, or just now from the gallery page
+ * @brief Whether it is the turn of the photos: every other time, always, or just now from the gallery page
  */
 static auto photoTurn(time_t now) -> bool {
     if (chosenPhoto >= 0) {
         return true;
     }
-    return demo == ClockApp::DEMO_OFF && Gallery::count() > 0 && (config.show == 1 || (config.show == 2 && now / 60 % 2 == 1));
+    return demo == ClockApp::DEMO_OFF && Gallery::count() > 0 && (config.show == 1 || (config.show == 2 && turnNumber(now) % 2 == 1));
 }
 
 static void drawPhoto(time_t now) {
     static_assert(sizeof(Photo) <= kBufBytes, "a photo must fit into the picture buffer");
     bool changed = applyBrightness(now);
-    const long minute = chosenPhoto >= 0 ? -1 - chosenPhoto : static_cast<long>(now / 60);
-    if (minute != photoMinute) {
-        photoMinute = minute;
+    const long turn = chosenPhoto >= 0 ? -1 - chosenPhoto : turnNumber(now);
+    if (turn != photoTurnNumber) {
+        photoTurnNumber = turn;
         photo = chosenPhoto >= 0 ? chosenPhoto : Gallery::next();
         changed = true;
     }
     if (changed && !Gallery::draw(photo, *reinterpret_cast<Photo*>(buffer), level)) {
-        DisplayManager::getGfx()->fillScreen(0);  // removed or damaged; the next one comes in a minute
+        DisplayManager::getGfx()->fillScreen(0);  // removed or damaged; the next one comes soon
     }
 }
 
@@ -593,7 +599,7 @@ static void drawFrame(time_t now) {
     s.minute = local.minute;
     s.h12 = config.h12;
     s.holiday = config.holidays ? HOLIDAY_AUTO : HOLIDAY_OFF;
-    s.easter = config.easter;
+    s.easter = config.church ? config.easter : 0;
     s.birthday = datesContain(config.dates, s.month, s.day);
     s.wmo = hasWeather ? weather.code : kNoWeather;
     s.temp = hasWeather ? weather.temp : static_cast<int8_t>(0);
@@ -784,6 +790,8 @@ void ClockApp::showPhoto(int number) {
     chosenMs = millis();
     previewScene = nullptr;
 }
+
+void ClockApp::startPhotos() { photosStart = time(nullptr) - config.every; }
 
 auto ClockApp::settings() -> const ClockSettings& { return config; }
 

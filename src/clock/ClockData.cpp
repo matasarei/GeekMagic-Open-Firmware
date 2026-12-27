@@ -85,7 +85,7 @@ auto ClockSettings::valid() const -> bool {
            utcOffset >= -MAX_OFFSET && utcOffset <= MAX_OFFSET && nightStart < DAY_MINUTES && nightEnd < DAY_MINUTES &&
            nightLevel >= 5 && nightLevel <= 100 &&
            nightLight >= 10 && nightLight <= 100 && dayLight >= 10 && dayLight <= 100 && warmth <= 100 && std::strlen(place) < PLACE_SIZE &&
-           easter >= 1 && easter <= 3 && show <= 2 && std::strlen(dates) < DATES_SIZE && datesValid(dates);
+           easter >= 1 && easter <= 3 && show <= 2 && every >= 10 && every <= 3600 && std::strlen(dates) < DATES_SIZE && datesValid(dates);
 }
 
 auto parseWeather(const char* json, size_t length, Weather& out) -> bool {
@@ -148,8 +148,10 @@ auto parseSettings(const char* json, size_t length, ClockSettings& out) -> bool 
     read.warmth = doc["warmth"] | read.warmth;
     read.h12 = doc["h12"] | read.h12;
     read.holidays = doc["holidays"] | read.holidays;
+    read.church = doc["church"] | read.church;
     read.easter = doc["easter"] | read.easter;
     read.show = doc["show"] | read.show;
+    read.every = doc["every"] | read.every;
     const char* dates = doc["dates"] | "";
     if (std::strlen(dates) >= ClockSettings::DATES_SIZE) {
         return false;
