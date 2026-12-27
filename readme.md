@@ -1,5 +1,10 @@
 # Cube Remix
 
+[![Build and tests](https://github.com/matasarei/cube-remix/actions/workflows/ci.yml/badge.svg?branch=crystal-clock)](https://github.com/matasarei/cube-remix/actions/workflows/ci.yml)
+[![Try it in 3D](https://img.shields.io/badge/try_it-in_3D-ffb95e)](https://matasarei.github.io/cube-remix/)
+[![Device: HelloCubic Lite, ESP8266](https://img.shields.io/badge/device-HelloCubic_Lite_(ESP8266)-4a90c2)](#before-you-start)
+[![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+
 Custom firmware for the **HelloCubic Lite**, the little desk clock with a glass cube. It turns the cube into a large, calm clock that knows the weather, the moon and the special days.
 
 [![Three cubes: rain, a lava lamp and the Earth](docs/preview.jpg)](https://matasarei.github.io/cube-remix/)
@@ -66,9 +71,21 @@ Everybody in your Wi-Fi can open the clock's page and change things, so use it o
 | `src`, `include` | Wi-Fi, time, weather, settings, photos and updates |
 | `web` | the pages of the clock; the build packs them into the program |
 | `docs` | the 3D page; `docs/build.sh` compiles the drawing code for the browser |
-| `test/native` | tests that run on a computer |
+| `test/native` | tests of the settings, the weather, updates and the screen output |
+| `test/drawing` | tests of everything that draws |
 
 The program must stay **under 520,192 bytes**, otherwise the next update does not fit beside it.
+
+The tests run on a computer, after the first `pio run`:
+
+```bash
+head -c 498352 backup/hellocubic-lite/7.0.17_backup_full.bin > stock.bin
+test/native/run.sh .pio/build/esp12e/firmware.bin stock.bin
+pip install pillow && test/drawing/run.sh
+pio check --fail-on-defect high
+```
+
+GitHub runs the same tests for every push. They cannot replace a look at a real clock: Wi-Fi, speed and the picture in the glass are tested by hand.
 
 To see the 3D page on your computer, run `python3 -m http.server -d docs` and open `http://localhost:8000`.
 

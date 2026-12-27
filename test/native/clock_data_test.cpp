@@ -94,6 +94,6 @@ int main() {
     const LocalTime eve = localTime(1798754100, 7200);
     CHECK(eve.year == 2026 && eve.month == 12 && eve.day == 31 && eve.hour == 23 && eve.minute == 55);
 
-    printf(failures ? "%d of %d checks failed\n" : "all passed: %2$d checks\n", failures, checks);
+    failures ? printf("%d of %d checks failed\n", failures, checks) : printf("all passed: %d checks\n", checks);
     return failures != 0;
 }

@@ -2,223 +2,77 @@ name: CI
 
 on:
   push:
-    branches: ["*"]
-    tags: ["*"]
+    branches: ["**"]
   pull_request:
-    branches: ["*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
-  packages: read
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+  # A larger program does not fit beside the running one, so it could not be installed over Wi-Fi
+  LARGEST_PROGRAM: "520192"
 
 jobs:
-  shellcheck:
-    name: ShellCheck
+  test:
+    name: Build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-
-      - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          scandir: "scripts"
+          fetch-depth: 0 # the version comes from the tags
 
-  static-analysis:
-    name: Static Analysis
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          fetch-depth: 0
-          fetch-tags: true
+          python-version: "3.12"
 
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          python-version: "3.x"
+          path: ~/.platformio
+          key: platformio-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('platformio.ini') }}
 
-      - name: Install PlatformIO
-        run: |
-          pip install 'click<8.1.0'
-          pip install platformio
+      - run: pip install "platformio==$PLATFORMIO_VERSION" "pillow==13.0.0"
 
-      - name: Run PlatformIO Check
-        run: |
-          pio check --fail-on-defect high
-
-  build:
-    name: Build with PlatformIO
-    needs: [shellcheck, static-analysis]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: read
-      packages: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6
-        with:
-          python-version: "3.x"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
-        with:
-          node-version: "24"
-
-      - name: Install compatible click
-        run: pip install 'click<8.1.0' # prevendt conflicts with PlatformIO
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Install semantic-release and plugins (dry-run)
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-        run: npm install -g semantic-release @semantic-release/changelog @semantic-release/git @semantic-release/github
-
-      - name: Compute next version and create local tag
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          DRY_RUN_OUTPUT="$(semantic-release --dry-run --no-ci 2>&1 || true)"
-          echo "$DRY_RUN_OUTPUT"
-
-          NEXT_VERSION="$(printf '%s\n' "$DRY_RUN_OUTPUT" | sed -nE 's/.*next release version is ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | tail -n 1)"
-          if [ -n "$NEXT_VERSION" ]; then
-            git tag -f "v$NEXT_VERSION" "$GITHUB_SHA"
-            echo "Created local tag: v$NEXT_VERSION"
-            git describe --tags --always --dirty=-dev --broken=-dev --abbrev=2
-          else
-            echo "No next release version detected, fallback to existing tags"
-          fi
-
-      - name: Install dependencies
-        run: pio lib install
-
-      - name: Build firmware
+      - name: Build the firmware
         run: pio run
 
-      - name: Upload firmware artifact
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+      - name: Check that it can be installed over Wi-Fi
+        run: |
+          size=$(stat -c %s .pio/build/esp12e/firmware.bin)
+          echo "$size bytes, $((LARGEST_PROGRAM - size)) free" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$size" -le "$LARGEST_PROGRAM"
+
+      - name: Test settings, weather, updates and the screen
+        run: |
+          head -c 498352 backup/hellocubic-lite/7.0.17_backup_full.bin > stock.bin
+          test/native/run.sh .pio/build/esp12e/firmware.bin stock.bin
+
+      - name: Test everything that draws
+        run: test/drawing/run.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: build-firmware
-          path: |
-            .pio/build/esp12e/firmware.bin
-            .pio/build/project.checksum
+          name: firmware
+          path: .pio/build/esp12e/firmware.bin
           include-hidden-files: true
 
-      - name: Build filesystem for HelloCubic
-        run: |
-          cp data/config-hellocubic.example data/config.json
-          pio run --target buildfs
-          mv .pio/build/esp12e/littlefs.bin .pio/build/esp12e/littlefs-hellocubic.bin
-
-      - name: Build filesystem for SmallTV Ultra
-        run: |
-          cp data/config-smartTV.example data/config.json
-          pio run --target buildfs
-          mv .pio/build/esp12e/littlefs.bin .pio/build/esp12e/littlefs-smartTV.bin
-
-      - name: Upload filesystem artifacts
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
-        with:
-          name: build-filesystem
-          path: |
-            .pio/build/esp12e/littlefs-hellocubic.bin
-            .pio/build/esp12e/littlefs-smartTV.bin
-          include-hidden-files: true
-
-  package:
+  check:
+    name: Check the code
     runs-on: ubuntu-latest
-    needs: build
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      packages: read
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          fetch-depth: 0
-          fetch-tags: true
+          python-version: "3.12"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
-        with:
-          node-version: "24"
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh docs/build.sh test/native/run.sh test/drawing/run.sh
 
-      - name: Download firmware artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: build-firmware
-          path: ./artifacts/firmware
-          merge-multiple: true
+      - run: pip install "platformio==$PLATFORMIO_VERSION"
 
-      - name: Download filesystem artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: build-filesystem
-          path: ./artifacts/filesystem
-          merge-multiple: true
-
-      - name: Install semantic-release and plugins
-        run: npm install -g semantic-release @semantic-release/changelog @semantic-release/git @semantic-release/github
-
-      - name: Run semantic-release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: semantic-release
-
-  devcontainer:
-    name: Build and push devcontainer image
-    needs: package
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@ce360397dd3f832beb865e1373c09c0e9f86d70a # v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push devcontainer image
-        uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294 # v7
-        with:
-          context: .devcontainer
-          file: .devcontainer/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/times-z/devcontainer:latest
-            ghcr.io/times-z/devcontainer:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: C++ code
+        run: pio check --fail-on-defect high
