@@ -59,7 +59,8 @@ int main() {
     CHECK(!settings("{\"place\":\"" + std::string(64, 'a') + "\"}", c));
     CHECK(settings("{\"place\":\"" + std::string(63, 'a') + "\"}", c));
 
-    CHECK(c.easter == 3 && !strcmp(c.dates, ""));
+    CHECK(c.easter == 3 && !strcmp(c.dates, "") && c.show == 0);
+    CHECK(settings(R"({"show":2})", c) && c.show == 2 && !settings(R"({"show":3})", c) && settings(R"({"show":0})", c));
     CHECK(settings(R"({"easter":2,"dates":"24.08, 1.3"})", c) && c.easter == 2 && datesContain(c.dates, 8, 24) && datesContain(c.dates, 3, 1) && !datesContain(c.dates, 3, 2));
     for (const char* bad : {R"({"easter":0})", R"({"easter":4})", R"({"dates":"24/08"})"}) { CHECK(!settings(bad, c)); }
     CHECK(!settings("{\"dates\":\"" + std::string(72, ' ') + "\"}", c) && c.easter == 2);

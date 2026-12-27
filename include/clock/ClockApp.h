@@ -60,6 +60,9 @@ class ClockApp {
     /** Fill the screen with a demo until DEMO_OFF or a restart. */
     static void setDemo(Demo wanted);
 
+    /** Show one photo for ten seconds, over everything else. */
+    static void showPhoto(int number);
+
     static const ClockSettings& settings();
     static bool saveSettings(const ClockSettings& changed);
     static Status status();

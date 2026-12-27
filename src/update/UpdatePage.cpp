@@ -53,12 +53,15 @@ static size_t uploadRoom = 0;  // the upload must stay below this
 static bool uploadReady = false;
 
 static const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Crystal clock</title><style>
-body{font:17px/1.5 system-ui,sans-serif;background:#11171c;color:#d3dbdf;max-width:460px;margin:0 auto;padding:20px}
-h1{color:#fff;font-size:24px}h2{color:#ffb95e;font-size:18px;margin-top:32px}label{display:block;margin:12px 0 4px}
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Wi-Fi and firmware - Crystal clock</title><style>
+body{color-scheme:dark;accent-color:#ffb95e;font:17px/1.5 system-ui,sans-serif;background:#11171c;color:#d3dbdf;max-width:560px;margin:0 auto;padding:0 20px 30px}
+.top{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:0 -20px;padding:8px 12px;background:#11171cf2;border-bottom:1px solid #222c34}
+.top h1{font-size:18px;margin:0;color:#fff}.back{justify-self:start;display:flex;align-items:center;min-height:44px;padding:0 12px 0 4px;color:#ffb95e;text-decoration:none;border-radius:8px}.back:active{background:#222c34}
+.back:before{content:"";width:10px;height:10px;margin:0 7px 0 6px;border:solid;border-width:0 0 3px 3px;transform:rotate(45deg)}
+h2{color:#ffb95e;font-size:18px;margin-top:32px}label{display:block;margin:12px 0 4px}
 input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #3c4a54;
 background:#222c34;color:inherit}button{background:#ffb95e;color:#1a1208;border:0;margin-top:14px;font-weight:600}
-button:disabled{opacity:.5}#m{min-height:26px;color:#ffb95e}</style></head><body><h1>Crystal clock</h1><p>)HTML";
+button:disabled{opacity:.5}#m{min-height:26px;color:#ffb95e}</style></head><body><div class="top"><a class="back" href="/">Settings</a><h1>Wi-Fi and firmware</h1></div><p>)HTML";
 
 static const char FORMS[] PROGMEM = R"HTML(</p><h2>Update firmware</h2>
 <p>Keep the clock powered until it starts again. To go back to the original, choose the saved stock file.</p>
@@ -66,8 +69,9 @@ static const char FORMS[] PROGMEM = R"HTML(</p><h2>Update firmware</h2>
 <button>Update</button></form><p id="m" role="status"></p>
 <h2>Wi-Fi</h2><form method="post" action="/wifi"><label for="s">Network name</label>
 <input id="s" name="ssid" maxlength="32" required autocapitalize="none"><label for="p">Password</label>
-<input id="p" name="pass" type="password" maxlength="63"><button>Save and restart</button></form><p><a href="/" style="color:#8cc8ee">Clock settings</a></p><script>
+<input id="p" name="pass" type="password" maxlength="63"><button>Save and restart</button></form><script>
 const f=document.getElementById('f'),m=document.getElementById('m'),b=f.querySelector('button');
+if(location.pathname=='/')document.querySelector('.back').style.visibility='hidden';
 f.onsubmit=e=>{e.preventDefault();b.disabled=true;const x=new XMLHttpRequest();x.open('POST','/update');
 x.upload.onprogress=e=>m.textContent='Sending '+Math.round(e.loaded/e.total*100)+'%';
 x.onload=()=>{m.textContent=x.responseText;b.disabled=x.status==200};

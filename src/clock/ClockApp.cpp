@@ -18,6 +18,7 @@
  */
 
 #include "clock/ClockApp.h"
+#include "clock/Gallery.h"
 
 #include <ArduinoJson.h>
 #include <ESP8266WiFi.h>
@@ -123,6 +124,13 @@ static ClockApp::Demo demo = ClockApp::DEMO_OFF;
 static uint32_t demoMs = 0;
 static bool demoReady = false;  // false when something else has used the picture buffer
 static constexpr int CELLS_PER_YIELD = 12;
+static constexpr uint32_t CHOSEN_PHOTO_MS = 10000;
+
+static int photo = -1;
+static long photoMinute = 0;  // when this photo was chosen
+static int chosenPhoto = -1;  // from the gallery page
+static uint32_t chosenMs = 0;
+static bool photoShown = false;  // the clock has to be drawn again after it
 
 static auto writeSettings(const ClockSettings& s) -> bool {
     JsonDocument doc;
@@ -139,6 +147,7 @@ static auto writeSettings(const ClockSettings& s) -> bool {
     doc["h12"] = s.h12;
     doc["holidays"] = s.holidays;
     doc["easter"] = s.easter;
+    doc["show"] = s.show;
     doc["dates"] = s.dates;
 
     // Write a new file and swap it in, so a power cut cannot leave half a file
@@ -487,7 +496,10 @@ static void drawGalaxy(uint32_t elapsed) {
     pushLines([&galaxy](int y, uint16_t* line) { galaxyLine(galaxy, y, line); });
 }
 
-static void drawDemo(time_t now) {
+/**
+ * @brief Set the brightness for a demo or a photo. True if everything has to be drawn again.
+ */
+static auto applyBrightness(time_t now) -> bool {
     const LocalTime local = localTime(now, config.utcOffset);
     bool night = isNight(local.hour * 60 + local.minute, config.nightStart, config.nightEnd);
     uint8_t nightLevel = config.nightLevel;
@@ -516,6 +528,36 @@ static void drawDemo(time_t now) {
     level = wanted;
     light = backlight;
     DisplayManager::setBacklight(light);
+
+    return changed;
+}
+
+/**
+ * @brief Whether it is the turn of the photos: every other minute, always, or just now from the gallery page
+ */
+static auto photoTurn(time_t now) -> bool {
+    if (chosenPhoto >= 0) {
+        return true;
+    }
+    return demo == ClockApp::DEMO_OFF && Gallery::count() > 0 && (config.show == 1 || (config.show == 2 && now / 60 % 2 == 1));
+}
+
+static void drawPhoto(time_t now) {
+    static_assert(sizeof(Photo) <= kBufBytes, "a photo must fit into the picture buffer");
+    bool changed = applyBrightness(now);
+    const long minute = chosenPhoto >= 0 ? -1 - chosenPhoto : static_cast<long>(now / 60);
+    if (minute != photoMinute) {
+        photoMinute = minute;
+        photo = chosenPhoto >= 0 ? chosenPhoto : Gallery::next();
+        changed = true;
+    }
+    if (changed && !Gallery::draw(photo, *reinterpret_cast<Photo*>(buffer), level)) {
+        DisplayManager::getGfx()->fillScreen(0);  // removed or damaged; the next one comes in a minute
+    }
+}
+
+static void drawDemo(time_t now) {
+    const bool changed = applyBrightness(now);
 
     const uint32_t ms = millis();
     const uint32_t elapsed = ms - demoMs;
@@ -621,6 +663,7 @@ static void drawFrame(time_t now) {
 
 void ClockApp::begin() {
     readSettings();
+    Gallery::begin();
     redraw = true;
 }
 
@@ -668,7 +711,18 @@ void ClockApp::loop() {
 
     const uint32_t before = micros();
     endPreview();
-    if (demo != DEMO_OFF && (previewScene == nullptr || previewScene == &BRIGHTNESS_PREVIEW)) {
+    if (chosenPhoto >= 0 && millis() - chosenMs >= CHOSEN_PHOTO_MS) {
+        chosenPhoto = -1;
+    }
+    const bool photoNow = previewScene == nullptr && photoTurn(now);
+    if (photoNow != photoShown) {
+        photoShown = photoNow;
+        redraw = true;
+    }
+    if (photoNow) {
+        demoReady = false;
+        drawPhoto(now);
+    } else if (demo != DEMO_OFF && (previewScene == nullptr || previewScene == &BRIGHTNESS_PREVIEW)) {
         drawDemo(now);
     } else {
         demoReady = false;
@@ -723,6 +777,12 @@ void ClockApp::setDemo(Demo wanted) {
     demoMs = millis();
     previewScene = nullptr;
     redraw = true;
+}
+
+void ClockApp::showPhoto(int number) {
+    chosenPhoto = number;
+    chosenMs = millis();
+    previewScene = nullptr;
 }
 
 auto ClockApp::settings() -> const ClockSettings& { return config; }

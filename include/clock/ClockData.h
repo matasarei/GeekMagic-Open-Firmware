@@ -50,6 +50,7 @@ struct ClockSettings {
     bool h12 = false;
     bool holidays = true;
     uint8_t easter = 3;       // EasterKind: 1 western, 2 orthodox, 3 both
+    uint8_t show = 0;         // 0 clock, 1 photos, 2 both, a minute each
     char dates[DATES_SIZE] = "";  // birthdays, "24.08, 15.03"
 
     bool hasPlace() const { return place[0] != '\0'; }

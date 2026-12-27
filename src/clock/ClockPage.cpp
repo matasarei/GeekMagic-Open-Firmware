@@ -23,6 +23,7 @@
 #include <ArduinoJson.h>
 
 #include "clock/ClockApp.h"
+#include "clock/Gallery.h"
 #include "clock/settings_page.h"
 #include "display/DisplayManager.h"
 #include "project_version.h"
@@ -61,6 +62,8 @@ static void sendStatus(ESP8266WebServer& server) {
     doc["holidays"] = s.holidays;
     doc["easter"] = s.easter;
     doc["dates"] = s.dates;
+    doc["show"] = s.show;
+    doc["photos"] = Gallery::count();
     if (now.hasWeather) {
         doc["weather"]["temp"] = now.weather.temp;
         doc["weather"]["code"] = now.weather.code;
@@ -167,6 +170,7 @@ void ClockPage::registerRoutes(ESP8266WebServer& server) {
         }
     };
 
+    Gallery::registerRoutes(server);
     server.on("/", HTTP_GET, page);
     server.on("/clock", HTTP_GET, page);
     server.on("/clock", HTTP_POST, [&server]() { save(server); });
