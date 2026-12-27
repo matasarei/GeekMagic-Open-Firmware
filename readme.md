@@ -22,15 +22,30 @@ Custom firmware for the **HelloCubic Lite**, the little desk clock with a glass 
 - **Quiet nights**: from the hour you choose, the picture gets darker and warmer.
 - **Black is see-through**: everything is drawn on black, so it seems to float in the glass.
 
+### Live demos instead of GIFs
+
+The original firmware plays GIF files. Cube Remix does not play GIFs: it calculates every picture of a demo while you watch. That is better in several ways:
+
+- **No loop.** A GIF repeats the same few seconds. The lava, the fire and the Game of Life go on and are different every time.
+- **Real data.** The Earth shows day and night as they are now.
+- **Made for the glass.** The demos fill the screen, their black is really black, and they follow your brightness at night.
+- **Hardly any space.** One GIF can take more than 100 KB. The whole Galaxy needs about 4 KB, so the storage is free for your photos.
+
+The price: you cannot add your own animations, only photos. GIFs that the original firmware left on the clock stay there. `curl http://<address of your clock>/gifs` lists them, and with `-d do=remove` they are deleted for good, so save the ones you like first.
+
 You set everything on the clock's own page. There is no account and no app. The clock sends the position of your city to [Open-Meteo](https://open-meteo.com) to get the weather, and asks `pool.ntp.org` for the time. Your photos and dates stay on the clock.
 
 ## Before you start
 
-- **Install at your own risk.** The USB-C port of the cube only gives power. If an update goes wrong in a way the clock cannot repair, you have to open the case and connect a serial adapter.
+> [!WARNING]
+> **You install this at your own risk.** The USB-C port of the cube only gives power. If an update goes wrong in a way the clock cannot repair, you have to open the case and connect a serial adapter.
+
 - Keep the clock on a stable power supply during an update.
 - Made for and tested on the **HelloCubic Lite** with the original firmware 7.0.17. The SmallTV Ultra has similar hardware, but nobody has tried this version on it.
 
 ## Install
+
+Please read [Before you start](#before-you-start) first.
 
 1. Download `cube-remix-v….bin` from the [latest release](https://github.com/matasarei/cube-remix/releases/latest).
 2. Open `http://<address of your clock>/update` and choose the file. You only need this one. The files of the original firmware stay on the clock, so do not upload a file system.
