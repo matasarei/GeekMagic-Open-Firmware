@@ -1,6 +1,7 @@
 # Cube Remix
 
 [![Build and tests](https://github.com/matasarei/cube-remix/actions/workflows/ci.yml/badge.svg?branch=crystal-clock)](https://github.com/matasarei/cube-remix/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/matasarei/cube-remix)](https://github.com/matasarei/cube-remix/releases/latest)
 [![Try it in 3D](https://img.shields.io/badge/try_it-in_3D-ffb95e)](https://matasarei.github.io/cube-remix/)
 [![Device: HelloCubic Lite, ESP8266](https://img.shields.io/badge/device-HelloCubic_Lite_(ESP8266)-4a90c2)](#before-you-start)
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
@@ -15,7 +16,7 @@ Custom firmware for the **HelloCubic Lite**, the little desk clock with a glass 
 
 - **Large clock** that you can read across the room, with the date and the temperature.
 - **Living weather**: sun, clouds, rain, snow, fog and storms move above the time. At night you see the real phase of the moon.
-- **Special days** come by themselves: Christmas, New Year with fireworks at midnight, Halloween, Easter, your own birthdays and more.
+- **Special days** come by themselves: New Year with fireworks at midnight, Halloween, Lunar New Year, your own birthdays and more. Christmas, Easter and Saint Nicholas are a separate choice, off at first.
 - **Photos**: add your own on a web page. They can take turns with the clock, a random one each time.
 - **Demos**: Matrix, Fire, Earth with day and night, Game of Life, Northern lights, Lava lamp and Galaxy.
 - **Quiet nights**: from the hour you choose, the picture gets darker and warmer.
@@ -31,15 +32,8 @@ You set everything on the clock's own page. There is no account and no app. The 
 
 ## Install
 
-1. Get [PlatformIO](https://docs.platformio.org/en/latest/core/installation/index.html) and build the program:
-
-   ```bash
-   git clone https://github.com/matasarei/cube-remix.git
-   cd cube-remix
-   pio run
-   ```
-
-2. Open `http://<address of your clock>/update` and choose `.pio/build/esp12e/firmware.bin`. You only need this one file. The files of the original firmware stay on the clock, so do not upload a file system.
+1. Download `cube-remix-v….bin` from the [latest release](https://github.com/matasarei/cube-remix/releases/latest).
+2. Open `http://<address of your clock>/update` and choose the file. You only need this one. The files of the original firmware stay on the clock, so do not upload a file system.
 3. The clock restarts. If it does not know your Wi-Fi, it shows what to do: join the network `CubeRemix` with the password `$str0ngPa$$w0rd`, open `http://192.168.4.1` and enter your Wi-Fi.
 4. Open the address that the clock shows, choose your city and press Save.
 
@@ -74,7 +68,15 @@ Everybody in your Wi-Fi can open the clock's page and change things, so use it o
 | `test/native` | tests of the settings, the weather, updates and the screen output |
 | `test/drawing` | tests of everything that draws |
 
-The program must stay **under 520,192 bytes**, otherwise the next update does not fit beside it.
+To build the program yourself, get [PlatformIO](https://docs.platformio.org/en/latest/core/installation/index.html):
+
+```bash
+git clone https://github.com/matasarei/cube-remix.git
+cd cube-remix
+pio run
+```
+
+The result is `.pio/build/esp12e/firmware.bin`. The program must stay **under 520,192 bytes**, otherwise the next update does not fit beside it.
 
 The tests run on a computer, after the first `pio run`:
 
@@ -85,7 +87,7 @@ pip install pillow && test/drawing/run.sh
 pio check --fail-on-defect high
 ```
 
-GitHub runs the same tests for every push. They cannot replace a look at a real clock: Wi-Fi, speed and the picture in the glass are tested by hand.
+GitHub runs the same tests for every push. For a tag like `v2.0.0` it also prepares a release with the tested file, as a draft that is published after a try on a real clock. They cannot replace a look at a real clock: Wi-Fi, speed and the picture in the glass are tested by hand.
 
 To see the 3D page on your computer, run `python3 -m http.server -d docs` and open `http://localhost:8000`.
 

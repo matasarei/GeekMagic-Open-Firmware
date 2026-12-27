@@ -4,24 +4,21 @@ from SCons.Script import DefaultEnvironment
 
 env = DefaultEnvironment()
 
+def git(project_dir, *args):
+    return subprocess.check_output(["git", *args], cwd=project_dir, stderr=subprocess.DEVNULL).decode().strip()
+
 def get_git_version(project_dir):
+    """The last release and the commit, like v2.0.0-123eff4; with -dev if files were changed after that commit"""
     try:
-        out = subprocess.check_output(
-            [
-                "git",
-                "describe",
-                "--tags",
-                "--always",
-                "--dirty=-dev",
-                "--broken=-dev",
-                "--abbrev=2",
-            ],
-            cwd=project_dir,
-            stderr=subprocess.DEVNULL,
-        )
-        return out.decode().strip()
+        commit = git(project_dir, "rev-parse", "--short=7", "HEAD")
     except Exception:
         return "unknown"
+    try:
+        release = git(project_dir, "describe", "--tags", "--abbrev=0") + "-"
+    except Exception:
+        release = ""
+    changed = "-dev" if git(project_dir, "status", "--porcelain", "--untracked-files=no") else ""
+    return release + commit + changed
 
 project_dir = env.get("PROJECT_DIR")
 header_dir = os.path.join(project_dir, "include")
