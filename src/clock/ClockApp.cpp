@@ -234,7 +234,7 @@ static void updateWeather(uint8_t hour) {
 
         fetchHour = hour;
         client.setTimeout(WEATHER_CONNECT_MS);
-        if (!client.connect(WEATHER_HOST, HTTP_PORT)) {
+        if (client.connect(WEATHER_HOST, HTTP_PORT) == 0) {
             finishFetch("The weather service does not answer");
             return;
         }
@@ -267,7 +267,7 @@ static void updateWeather(uint8_t hour) {
         }
     }
 
-    if (!client.connected() && client.available() == 0) {
+    if (client.connected() == 0 && client.available() == 0) {
         readAnswer();
     } else if (now - fetchStartMs > WEATHER_TIMEOUT_MS) {
         finishFetch("The weather service is too slow");
@@ -361,7 +361,7 @@ static void drawMatrix(uint32_t elapsed, bool changed) {
     gfx->startWrite();
     for (int cell = matrixNext(0); cell >= 0; cell = matrixNext(cell + 1)) {
         matrixDraw(signs, cell, level, pixels);
-        gfx->writeAddrWindow(cell % kMatrixCols * kSignW, cell / kMatrixCols * kSignH, kSignW, kSignH);
+        gfx->writeAddrWindow(static_cast<int16_t>(cell % kMatrixCols * kSignW), static_cast<int16_t>(cell / kMatrixCols * kSignH), kSignW, kSignH);
         gfx->writePixels(pixels, kSignPixels);
         if (++drawnCells % CELLS_PER_YIELD == 0) {
             yield();
@@ -385,7 +385,7 @@ static void pushLines(LineMaker make, int first = 0, int step = 1) {
         make(y, line);
         if (step != 1) {
             ScreenFeed::finish();
-            gfx->writeAddrWindow(0, y, kW, 1);
+            gfx->writeAddrWindow(0, static_cast<int16_t>(y), kW, 1);
         }
         ScreenFeed::start(line);
         if (count % LINES_PER_YIELD == 0) {
@@ -596,7 +596,7 @@ static void drawFrame(time_t now) {
     s.easter = config.easter;
     s.birthday = datesContain(config.dates, s.month, s.day);
     s.wmo = hasWeather ? weather.code : kNoWeather;
-    s.temp = hasWeather ? weather.temp : 0;
+    s.temp = hasWeather ? weather.temp : static_cast<int8_t>(0);
     s.wind = hasWeather ? weather.wind : 0;
     s.isDay = hasWeather ? weather.isDay : !night;
 

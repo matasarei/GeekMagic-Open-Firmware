@@ -110,6 +110,7 @@ auto parseWeather(const char* json, size_t length, Weather& out) -> bool {
     const int wmo = code.as<int>();
     const int32_t shift = offset.as<int32_t>();
 
+    // "not a number" fails every comparison, so these two must stay negated. NOLINTNEXTLINE(readability-simplify-boolean-expr)
     if (!(std::fabs(degrees) < 90) || !(speed >= 0 && speed < 500) || wmo < 0 || wmo > 99 || shift < -MAX_OFFSET ||
         shift > MAX_OFFSET) {
         return false;

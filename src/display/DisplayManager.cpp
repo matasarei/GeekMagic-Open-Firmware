@@ -28,7 +28,7 @@
 #include "config/ConfigManager.h"
 
 // Replaces the video function of the display library, see scripts/smaller_program.py
-void Arduino_DataBus::writeYCbCrPixels(uint8_t*, uint8_t*, uint8_t*, uint16_t, uint16_t) {}
+void Arduino_DataBus::writeYCbCrPixels(uint8_t* /*y*/, uint8_t* /*cb*/, uint8_t* /*cr*/, uint16_t /*w*/, uint16_t /*h*/) {}
 
 extern ConfigManager configManager;
 
@@ -319,7 +319,7 @@ void DisplayManager::drawMessage(const String& text, bool warning, int top, int 
     messageLayout(message, text.c_str(), warning, top, bottom);
 
     g_lcd.startWrite();
-    g_lcd.writeAddrWindow(0, top, kMessageW, bottom - top);
+    g_lcd.writeAddrWindow(0, static_cast<int16_t>(top), kMessageW, bottom - top);
     for (int y = top; y < bottom; y++) {
         messageLine(message, y, line);
         g_lcd.writePixels(line, kMessageW);

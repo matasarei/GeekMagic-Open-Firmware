@@ -91,7 +91,7 @@ void NTPClient::performSync() {
     });
 
     if (srv != nullptr && srv[0] != '\0') {
-        configTime(0, 0, srv, DEFAULT_NTP_SERVER1);
+        configTime(0, 0, srv, DEFAULT_NTP_SERVER1);  // NOLINT(readability-suspicious-call-argument)
     } else {
         configTime(0, 0, DEFAULT_NTP_SERVER1);
     }

@@ -58,7 +58,7 @@ void Gallery::begin() {
     LittleFS.remove(NEW_NAME);  // left over if the power went off during an upload
     Dir dir = LittleFS.openDir(FOLDER);
     while (dir.next()) {
-        const int number = dir.fileName().toInt();
+        const int number = static_cast<int>(dir.fileName().toInt());
         if (number >= 0 && number < MOST && dir.fileName() == String(number) + F(".jpg")) {
             present.set(number);
         }
@@ -100,7 +100,7 @@ auto Gallery::draw(int number, Photo& memory, uint8_t level) -> bool {
     int y = 0;
     for (int rows = photoBand(memory, level); rows > 0; rows = photoBand(memory, level)) {
         gfx->startWrite();
-        gfx->writeAddrWindow(0, y, kPhotoW, rows);
+        gfx->writeAddrWindow(0, static_cast<int16_t>(y), kPhotoW, rows);
         gfx->writePixels(memory.band, rows * kPhotoW);
         gfx->endWrite();
         y += rows;
@@ -121,7 +121,7 @@ static auto locked(ESP8266WebServer& server) -> bool {
 
 static auto wantedPhoto(ESP8266WebServer& server) -> int {
     const String text = server.arg("n");
-    const int number = text.toInt();
+    const int number = static_cast<int>(text.toInt());
     return !text.isEmpty() && number >= 0 && number < Gallery::MOST && present[number] ? number : -1;
 }
 
@@ -144,7 +144,7 @@ static void sendList(ESP8266WebServer& server) {
     bool first = true;
     Dir dir = LittleFS.openDir(FOLDER);
     while (dir.next()) {
-        const int number = dir.fileName().toInt();
+        const int number = static_cast<int>(dir.fileName().toInt());
         if (number < 0 || number >= Gallery::MOST || !present[number] || !dir.fileName().endsWith(F(".jpg"))) {
             continue;
         }
