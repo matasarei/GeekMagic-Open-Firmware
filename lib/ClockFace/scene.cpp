@@ -1,6 +1,7 @@
 #include "scene.h"
 #include "fonts.h"
 #include "planet.h"
+#include "unpack.h"
 
 unsigned fontBytes() { return kFontBytes; }
 
@@ -143,12 +144,14 @@ void fireworks(uint32_t ms) {
 int glyph(const Font& f, uint16_t code) { for (int i = 0; i < f.count; i++) if (f.glyphs[i].code == code) return i; return 0; }
 uint16_t next(const char*& p) { uint8_t c = *p++; if (c == 0xC2) return (uint8_t)*p++; return c; }
 int width(const Font& f, const char* p) { int w = 0; while (*p) w += f.glyphs[glyph(f, next(p))].w; return w; }
-void text(const Font& f, const char* p, int y, uint8_t base) {
+// A packed font needs room for one glyph at "spare", in a part of the picture that is drawn later.
+void text(const Font& f, const char* p, int y, uint8_t base, uint8_t* spare = nullptr) {
   int x = (kW - width(f, p)) / 2;
   while (*p) {
     const Glyph& g = f.glyphs[glyph(f, next(p))];
+    if (f.packed && !unpack(f.data + g.off, f.packed - g.off, spare, (g.w * f.h + 3) >> 2)) { x += g.w; continue; }
     for (int j = 0; j < f.h; j++) for (int i = 0; i < g.w; i++) {
-      int n = j * g.w + i, v = (FLASH_BYTE(f.data + g.off + (n >> 2)) >> ((n & 3) * 2)) & 3;
+      int n = j * g.w + i, v = ((f.packed ? spare[n >> 2] : FLASH_BYTE(f.data + g.off + (n >> 2))) >> ((n & 3) * 2)) & 3;
       if (v) px(x + i, y + j, base + v - 1);
     }
     x += g.w;
@@ -246,7 +249,8 @@ void drawClock(const State& s, uint8_t* buf) {
   char t[32], *o = t; int h = s.hour;
   if (s.h12) { h %= 12; if (!h) h = 12; } else if (h < 10) *o++ = '0';
   o = num(o, h); *o++ = ':'; if (s.minute < 10) *o++ = '0'; num(o, s.minute);
-  text(kTimeFont, t, 1, 1);
+  uint8_t* const below = B + 82 * kW / 2;                 // the line under the time comes later
+  text(kTimeFont, t, 1, 1, below); __builtin_memset(below, 0, kBufBytes - 82 * kW / 2);
   if (timeUpsideDown(s)) for (int i = 0, j = 82 * kW / 2 - 1; i < j; i++, j--) {      // from both ends, two pixels at a time
     const uint8_t a = B[i], b = B[j]; B[i] = (uint8_t)(b << 4 | b >> 4); B[j] = (uint8_t)(a << 4 | a >> 4);
   }

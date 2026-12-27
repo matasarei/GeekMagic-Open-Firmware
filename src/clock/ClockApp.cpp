@@ -331,8 +331,16 @@ static void endPreview() {
 }
 
 static void drawMatrix(uint32_t elapsed, bool changed) {
-    static_assert(kSignPixels * sizeof(uint16_t) <= kBufBytes, "a sign must fit into the picture buffer");
+    static_assert(kMatrixSignBytes + kSignPixels * sizeof(uint16_t) <= kBufBytes, "the signs must fit into the picture buffer");
+    uint8_t* const signs = buffer + kSignPixels * sizeof(uint16_t);
     auto* pixels = reinterpret_cast<uint16_t*>(buffer);
+    if (!demoReady) {
+        if (!matrixSigns(signs)) {
+            memset(signs, 0, kMatrixSignBytes);
+        }
+        demoReady = true;
+        changed = true;
+    }
     if (changed) {
         matrixRedraw();
     }
@@ -342,7 +350,7 @@ static void drawMatrix(uint32_t elapsed, bool changed) {
     int drawnCells = 0;
     gfx->startWrite();
     for (int cell = matrixNext(0); cell >= 0; cell = matrixNext(cell + 1)) {
-        matrixDraw(cell, level, pixels);
+        matrixDraw(signs, cell, level, pixels);
         gfx->writeAddrWindow(cell % kMatrixCols * kSignW, cell / kMatrixCols * kSignH, kSignW, kSignH);
         gfx->writePixels(pixels, kSignPixels);
         if (++drawnCells % CELLS_PER_YIELD == 0) {

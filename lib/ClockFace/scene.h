@@ -13,7 +13,7 @@
 #endif
 
 struct Glyph { uint16_t code; uint8_t w; uint16_t off; };
-struct Font { const uint8_t* data; const Glyph* glyphs; uint8_t count, h; };
+struct Font { const uint8_t* data; const Glyph* glyphs; uint8_t count, h; uint16_t packed; };      // packed: bytes of data if every glyph is packed by itself, or 0
 
 const int kW = 240, kZoneH = 120, kBufBytes = kW * kZoneH / 2;
 

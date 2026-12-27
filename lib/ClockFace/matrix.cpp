@@ -1,5 +1,8 @@
 #include "matrix.h"
 #include "matrix_font.h"
+#include "unpack.h"
+
+static_assert(kMatrixGlyphs * kSignPixels / 4 == kMatrixSignBytes, "matrix.h must know the number of signs");
 
 namespace {
 const int kCells = kMatrixCols * kMatrixRows, kHead = 15, kUnknown = 255, kDrops = 2;
@@ -50,13 +53,14 @@ int matrixNext(int from) {
   for (int i = from; i < kCells; i++) if (drawn[i] != wanted[i]) return i;
   return -1;
 }
-void matrixDraw(int cell, uint8_t level, uint16_t* out) {
+bool matrixSigns(uint8_t* signs) { return unpack(kMatrixSigns, sizeof kMatrixSigns, signs, kMatrixSignBytes); }
+void matrixDraw(const uint8_t* signs, int cell, uint8_t level, uint16_t* out) {
   int v = wanted[cell]; uint16_t colour[4] = {0, 0, 0, 0};
   int red = v == kHead ? 205 : v * v / 3, green = v == kHead ? 255 : 30 + v * 15, blue = v == kHead ? 215 : 8 + v * 5;
   if (v) for (int a = 1; a < 4; a++) {
     int m = level * a; colour[a] = (uint16_t)((red * m / 765) >> 3 << 11 | (green * m / 765) >> 2 << 5 | (blue * m / 765) >> 3);
   }
-  const uint8_t* p = kMatrixSigns + glyphs[cell] * (kSignPixels / 4);
-  for (int i = 0; i < kSignPixels; i += 4) { uint8_t b = FLASH_BYTE(p++); for (int k = 0; k < 4; k++) *out++ = colour[b >> (k * 2) & 3]; }
+  const uint8_t* p = signs + glyphs[cell] * (kSignPixels / 4);
+  for (int i = 0; i < kSignPixels; i += 4) { uint8_t b = *p++; for (int k = 0; k < 4; k++) *out++ = colour[b >> (k * 2) & 3]; }
   drawn[cell] = wanted[cell];
 }
