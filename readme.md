@@ -1,445 +1,92 @@
-# Geekmagic open firmware
+# Cube Remix
 
-> This repo documents the LCD interface inside the **HelloCubic Lite** cube (ESP8266) from [GeekMagicClock](https://github.com/GeekMagicClock/HelloCubic-Lite)
+Custom firmware for the **HelloCubic Lite**, the little desk clock with a glass cube. It turns the cube into a large, calm clock that knows the weather, the moon and the special days.
 
-> It also comptabile with the **Smalltv-Ultra** from [GeekMagicClock](https://github.com/GeekMagicClock/smalltv-ultra)
+[![Three cubes: rain, a lava lamp and the Earth](docs/preview.jpg)](https://matasarei.github.io/cube-remix/)
 
-[![Latest Release](https://img.shields.io/github/v/release/Times-Z/GeekMagic-Open-Firmware?label=Latest%20Version&color=c56a90&style=for-the-badge&logo=star)](https://github.com/Times-Z/GeekMagic-Open-Firmware/releases)
-[![Build status main](https://img.shields.io/github/actions/workflow/status/Times-Z/GeekMagic-Open-Firmware/.github/workflows/ci.yml?branch=main&label=Pipeline%20Status%20main&style=for-the-badge&logo=star)](https://github.com/Times-Z/GeekMagic-Open-Firmware/actions)
+**[Try it in 3D](https://matasarei.github.io/cube-remix/)** in your browser. The page runs the same drawing code as the clock.
 
-[![Build status develop](https://img.shields.io/github/actions/workflow/status/Times-Z/GeekMagic-Open-Firmware/.github/workflows/ci.yml?branch=develop&label=Pipeline%20Status%20develop&style=for-the-badge&logo=star)](https://github.com/Times-Z/GeekMagic-Open-Firmware/actions)
-[![License: GPLV3](https://img.shields.io/badge/License-GPLV3-yellow.svg?style=for-the-badge)](LICENSE)
+## What it does
 
-## Table of Contents
+- **Large clock** that you can read across the room, with the date and the temperature.
+- **Living weather**: sun, clouds, rain, snow, fog and storms move above the time. At night you see the real phase of the moon.
+- **Special days** come by themselves: Christmas, New Year with fireworks at midnight, Halloween, Easter, your own birthdays and more.
+- **Photos**: add your own on a web page. They can take turns with the clock, a random one each time.
+- **Demos**: Matrix, Fire, Earth with day and night, Game of Life, Northern lights, Lava lamp and Galaxy.
+- **Quiet nights**: from the hour you choose, the picture gets darker and warmer.
+- **Black is see-through**: everything is drawn on black, so it seems to float in the glass.
 
-- [Important information](#important-information)
-- [Teardown](#teardown)
-- [Screen hardware configuration](#screen-hardware-configuration)
-    - [Display specifications](#display-specifications)
-    - [Pin wiring](#pin-wiring)
-    - [Important configuration details](#important-configuration-details)
-- [How the screen works](#how-the-screen-works)
-    - [Initialization sequence](#initialization-sequence)
-    - [Communication protocol](#spi-communication-protocol)
-    - [Drawing to the screen](#drawing-to-the-screen)
-    - [Color format](#color-format)
-- [What's next ?](#whats-next)
-- [The firmware](#plateformio-firmware)
-- [Install guide](#installation-guide)
-- [License](#license)
-- [Support](#support)
+You set everything on the clock's own page. There is no account and no app. The clock sends the position of your city to [Open-Meteo](https://open-meteo.com) to get the weather, and asks `pool.ntp.org` for the time. Your photos and dates stay on the clock.
 
-<div align="center">
-   <img src=".github/assets/01-showcase.jpg" alt="HelloCubic Lite Showcase" width="1000" />
-   <a href="https://www.youtube.com/watch?v=ga3Aeqo_rWA" target="_blank" ><img src=".github/assets/01-showcase.gif" alt="HelloCubic Lite Showcase" width="1000" /></a>
-   <br>
-    <em>open firmware showcase working on both hellocubic and smalltv</em>
-</div>
+## Before you start
 
-## Important information
+- **Install at your own risk.** The USB-C port of the cube only gives power. If an update goes wrong in a way the clock cannot repair, you have to open the case and connect a serial adapter.
+- Keep the clock on a stable power supply during an update.
+- Made for and tested on the **HelloCubic Lite** with the original firmware 7.0.17. The SmallTV Ultra has similar hardware, but nobody has tried this version on it.
 
-**Warning: I am not responsible for bricking your devices. Flash at your own risk**
+## Install
 
-**I recommend making a complete [backup](backup/readme.md) of your flash before doing anything**
-**I've upload my factory backup (version 7.0.17 for cube and 9.0.40 for small tv); it might be useful. Backup tested and approved, it works**
+1. Get [PlatformIO](https://docs.platformio.org/en/latest/core/installation/index.html) and build the program:
 
-## Teardown
+   ```bash
+   git clone https://github.com/matasarei/cube-remix.git
+   cd cube-remix
+   pio run
+   ```
 
-> Version i've bought :
->
-> - Cube : <https://www.aliexpress.com/item/1005007793281982.html>
-> - SmallTV : <https://www.aliexpress.com/item/1005008671174445.html>
+2. Open `http://<address of your clock>/update` and choose `.pio/build/esp12e/firmware.bin`. You only need this one file. The files of the original firmware stay on the clock, so do not upload a file system.
+3. The clock restarts. If it does not know your Wi-Fi, it shows what to do: join the network `CubeRemix` with the password `$str0ngPa$$w0rd`, open `http://192.168.4.1` and enter your Wi-Fi.
+4. Open the address that the clock shows, choose your city and press Save.
 
-- **MCU**: ESP8266
-- **LCD controller**: ST7789 (RGB565)
-- **Case**: 3d printed
+Later versions are installed the same way, on the page **Wi-Fi and firmware**. The clock checks the file first and refuses one that is damaged or too large.
 
-<div align="center">
-   <img src=".github/assets/02-disassembly-cube.jpg" alt="Cube Disassembly" width="1000" />
-   <img src=".github/assets/02-disassembly-tv.jpg" alt="Cube Disassembly" width="1000" />
-   <br>
-   <em>Cube & TV Disassembly</em>
-</div>
+### Back to the original firmware
 
-## Screen hardware configuration
-
-### Display specifications
-
-- **Controller**: ST7789
-- **Resolution**: 240x240 pixels
-- **Color Format**: RGB565 (16-bit color)
-- **Interface**: SPI (Serial Peripheral Interface)
-- **SPI Speed**: 40 MHz (80 MHz is possible, but unstable and outside datasheet spec)
-- **Rotation**: Upside-down for cube display, normal for the small tv
-
-### Pin wiring
-
-The wiring is the same form small TV and cube
-
-The display is connected to the ESP8266 using the following GPIO pins:
-
-| Function      | GPIO Pin | Description                                           |
-| ------------- | -------- | ----------------------------------------------------- |
-| **MOSI**      | GPIO 13  | SPI Master Out Slave In (data from ESP8266 to screen) |
-| **SCK**       | GPIO 14  | SPI Clock                                             |
-| **CS**        | GND      | Chip Select, tied permanently to GND                  |
-| **DC**        | GPIO 0   | Data/Command select (LOW=command, HIGH=data)          |
-| **RST**       | GPIO 2   | Reset pin                                             |
-| **Backlight** | GPIO 5   | Backlight control (Active LOW)                        |
-
-### ESP8266 dev board wiring example
-
-For a common ESP8266 dev board such as a NodeMCU or ESP-12E development board, wire the TFT module like this:
-
-| TFT pin        | ESP8266 GPIO | Common dev board label | Notes                                      |
-| -------------- | ------------ | ---------------------- | ------------------------------------------ |
-| **GND**        | GND          | GND                    | Ground                                     |
-| **VCC**        | 3V3          | 3V3                    | Power the display from 3.3V                |
-| **SCL / SCK**  | GPIO 14      | D5                     | SPI clock                                  |
-| **SDA / MOSI** | GPIO 13      | D7                     | SPI data from ESP8266 to display           |
-| **DC**         | GPIO 0       | D3                     | Data/command select                        |
-| **RES / RST**  | GPIO 2       | D4                     | Display reset                              |
-| **BLK**        | GPIO 5       | D1                     | Optional backlight control, see note below |
-
-If your module has no **CS** pin, or if **CS** is already tied low on the PCB, no extra wiring is needed for chip select.
-
-Many 1.3" ST7789 modules keep the backlight enabled when **BLK** is left floating. In that case the screen will work without connecting **BLK** at all. If you want firmware-controlled backlight, connect **BLK** to GPIO 5.
-
-Be aware that **GPIO 0** and **GPIO 2** are ESP8266 boot strap pins. This wiring matches the original hardware used by the firmware, but if your module pulls either line to the wrong level during reset the ESP8266 may fail to boot.
-
-<div align="center">
-   <img src=".github/assets/03-pinout.jpg" alt="Pinout Diagram" width="1000" />
-   <img src=".github/assets/03-nodemcu.png" alt="NodeMCU working" width="500" />
-   <br>
-   <em>Pin Wiring Diagram (exact same for small tv) && NodeMCU working</em>
-</div>
-
-### Important configuration details
-
-**Chip select (CS) polarity**: This board ties CS of the display permanently to GND.
-
-**SPI mode**: SPI Mode 3 (CPOL=1, CPHA=1)
-
-**Data/command pin**: LOW for commands, HIGH for data
-
-**Backlight**: Active-low control - set GPIO 5 LOW to turn the backlight on, HIGH to turn it off
-
-## How the screen works
-
-### Initialization sequence
-
-The firmware initializes the display through the `lcdEnsureInit()` function which performs the following steps:
-
-1. **Backlight activation**: GPIO 5 is configured as output and driven based on the `LCD_BACKLIGHT_ACTIVE_LOW` configuration (typically driven LOW to turn on the backlight)
-
-2. **SPI bus initialization**: Hardware SPI is initialized with:
-    - Clock speed: Defined by `LCD_SPI_HZ` (typically 40 MHz)
-    - Mode: Defined by `LCD_SPI_MODE` (Mode 3 required for this display)
-
-3. **Hardware reset sequence**: The RST pin (GPIO 2) is toggled with timing:
-    - Set HIGH → wait 120ms → Set LOW → wait 120ms → Set HIGH → wait 120ms
-
-4. **Display controller initialization**: A vendor-specific initialization sequence is executed via `lcdRunVendorInit()` which includes:
-    - Sleep out (0x11) with 120ms delay
-    - Porch settings (0xB2) with parameters: HS=0x1F, VS=0x1F, Dummy=0x00, HBP=0x33, VBP=0x33
-    - Tearing effect (0x35) set to OFF (0x00)
-    - Memory access control/MADCTL (0x36) set to default (0x00)
-    - Color mode (0x3A) set to 16-bit RGB565 (0x05)
-    - Power control settings:
-        - Power B7 (0xB7) = 0x00
-        - Power BB (0xBB) = 0x36
-        - Power C0 (0xC0) = 0x2C
-        - Power C2 (0xC2) = 0x01
-        - Power C3 (0xC3) = 0x13
-        - Power C4 (0xC4) = 0x20
-        - Power C6 (0xC6) = 0x13
-        - Power D0 (0xD0) = 0xA4, 0xA1
-        - Power D6 (0xD6) = 0xA1
-    - Gamma correction (0xE0, 0xE1) with predefined curves (14 bytes each)
-    - Gamma control (0xE4) = 0x1D, 0x00, 0x00
-    - Display inversion (0x21)
-    - Display ON (0x29)
-    - Column address setup (0x2A): 0x00 to 0xEF
-    - Row address setup (0x2B): 0x00 to 0xEF
-    - RAM write command (0x2C)
-
-5. **Post-initialization**:
-    - 10ms delay for display stabilization
-    - Display rotation is applied (from configuration via `getLCDRotationSafe()`)
-    - Screen is filled with black and text color is set to white
-
-### SPI Communication Protocol
-
-The ST7789 communicates via SPI with the following signal handling:
-
-1. **Clock**: SCK (GPIO 14) - drives the SPI clock at the configured frequency (40 MHz)
-2. **Data**: MOSI (GPIO 13) - carries command bytes or pixel data from ESP8266 to display
-3. **Chip Select**: CS is permanently tied to GND (always active)
-4. **Data/Command mode**: DC pin (GPIO 0) indicates the type of data:
-    - DC = LOW: Command byte follows
-    - DC = HIGH: Pixel/parameter data follows
-
-The display requires **SPI Mode 3** (CPOL=1, CPHA=1) which is explicitly configured in the initialization sequence.
-
-### Drawing to the screen
-
-The firmware uses the **Arduino_GFX library** with a custom ST7789 display driver. Drawing operations are managed through the global `g_lcd` instance:
-
-1. **Text rendering**:
-    - System messages go through `DisplayManager::drawMessage()`: large, centred, wrapped, with an optional warning sign
-    - The drawing code is `lib/ClockFace/message.cpp`, it also runs on a computer
-
-2. **Graphics primitives**:
-    - Direct access to Arduino_GFX API via `DisplayManager::getGfx()`
-    - Rectangle filling: `fillRect(x, y, width, height, color)`
-    - Full screen fills: `fillScreen(color)`
-    - Direct SPI writes are batched between `beginWrite()` and `endWrite()` calls
-
-3. **Performance optimizations**:
-    - **Hardware SPI**: Uses ESP8266's hardware SPI peripheral (40 MHz) for efficient transfers
-    - **Batch writes**: Commands and data are batched between `beginWrite()`/`endWrite()` calls
-    - **Yield calls**: `yield()` is called during long operations to prevent watchdog timeout
-
-### Color format
-
-The display uses **RGB565** (16-bit) color encoding:
-
-- **Red channel**: 5 bits (bits 15-11)
-- **Green channel**: 6 bits (bits 10-5)
-- **Blue channel**: 5 bits (bits 4-0)
-
-This format provides 65,536 distinct colors and is the standard for ST7789 displays.
-
-**Common color constants** (defined in DisplayManager.h):
-
-- Black: `0x0000`
-- White: `0xFFFF`
-- Red: `0xF800`
-- Green: `0x07E0`
-- Blue: `0x001F`
-- Cyan: `0x07FF`
-- Magenta: `0xF81F`
-- Yellow: `0xFFE0`
-
-    etc...
-
-## What's next ?
-
-Okay, now we have a minimal firmware that works.
-
-I really like ESP devices and I really enjoy working with ESP-IDF, so I’m planning ~~if possible (I haven’t checked compatibility yet, I’m still new to this world)~~ to create a firmware close to the original one in terms of features, but fully open source ofc \o/
-
-Since ESP IDF is not compatible with esp8266, i'm going to build the firmware on top of [plateformIO](https://platformio.org/)
-
-That’s the project, at least
-
-## PlateformIO Firmware
-
-This is the "real" firmware I want to improve, with clean and reliable code
-
-### Stack
-
-| Component         | Technology / Library                                                     | Main Role                               |
-| ----------------- | ------------------------------------------------------------------------ | --------------------------------------- |
-| Microcontroller   | ESP8266 (esp12e)                                                         | Main hardware platform                  |
-| Build environment | PlatformIO                                                               | Project management, build, upload       |
-| Framework         | Arduino Framework                                                        | Software base for ESP8266               |
-| Filesystem        | LittleFS                                                                 | Local storage LittleFS                  |
-| Graphics display  | Arduino_GFX Library                                                      | ST7789 display management (SPI, RGB565) |
-| Web UI (frontend) | Two plain pages inside the program (`web/settings.html`, `UpdatePage.cpp`) | Settings, Wi-Fi setup and updates       |
-
-## Installation Guide
-
-To use the open-source firmware on your compatible GeekMagic device, follow these steps:
-
-### 1. Clone the repository
+The original program is the first part of the [backup](backup/hellocubic-lite). Cut it out and install it on the same update page:
 
 ```bash
-git clone https://github.com/Times-Z/GeekMagic-Open-Firmware.git
+head -c 498352 backup/hellocubic-lite/7.0.17_backup_full.bin > stock-7.0.17.bin
 ```
 
-### 2. Configure the JSON file
+This was tested on a real clock: the original came back with its files and settings.
 
-```bash
-cp data/config-{hellocubic|smalltv}.example data/config.json
-```
+### If something goes wrong
 
-You can edit this JSON file to configure your firmware, for example by modifying `wifi_ssid` and `wifi_password` so that your device connects to your network
+After several failed starts in a row the clock starts in **rescue mode**. It opens the same Wi-Fi network as above and shows the address where you can install another version.
 
-Note: The Wi-Fi credentials and API token in config.json are migrated to EEPROM "secure storage" on first boot. After that, these credentials are erased from config.json
+## Settings page and safety
 
-**Configuration options:**
+Everybody in your Wi-Fi can open the clock's page and change things, so use it only in a network you trust. Other websites cannot change anything on the clock. Do not make it reachable from the internet.
 
-- `wifi_ssid`: Your WiFi network name
-- `wifi_password`: Your WiFi password
-- `api_token`: Password for the settings and update pages, with the user name `admin`
-- `lcd_rotation`: Display rotation setting
-- `ntp_server`: NTP server for time synchronization
+## For developers
 
-Security of stored secrets:
+| Folder | What is in it |
+| --- | --- |
+| `lib/ClockFace` | everything that draws; runs on the clock and on a computer |
+| `src`, `include` | Wi-Fi, time, weather, settings, photos and updates |
+| `web` | the pages of the clock; the build packs them into the program |
+| `docs` | the 3D page; `docs/build.sh` compiles the drawing code for the browser |
+| `test/native` | tests that run on a computer |
 
-- All sensitive values (API keys, wifi credentials, tokens, etc.) are stored in EEPROM using a device-unique obfuscation scheme
-- The obfuscation key is derived from the ESP8266's MAC address, chip ID, and a salt (configurable [here](./src/main.cpp#L41) in code) using SHA-256
-- The JSON payload is XORed with this derived key before being written to EEPROM, and de-obfuscated on read
-- This makes it much harder to recover secrets from a raw flash dump on another device, or with only partial knowledge of the hardware
+The program must stay **under 520,192 bytes**, otherwise the next update does not fit beside it.
 
-Limitations:
+To see the 3D page on your computer, run `python3 -m http.server -d docs` and open `http://localhost:8000`.
 
-- This is not true encryption and does not provide hardware-backed security or protection against a determined attacker with full device access
-- The public salt is not secret; if an attacker knows the salt, MAC, and chip ID, they can reconstruct the key
-- There is no secure element or tamper resistance
+## Based on
 
-**Do not assume confidentiality against a determined attacker**
+This is a fork of **[GeekMagic Open Firmware](https://github.com/Times-Z/GeekMagic-Open-Firmware)** by [Times-Z](https://github.com/Times-Z), who found out how the device works and made the first open firmware for it. Thank you!
 
-Warning: If the salt, the chip ID or the mac address change, the eeprom secure storage is clear and reset to ensure no data leak is possible
+Its documentation also covers the hardware used here:
 
-### 3. Build the firmware and filesystem
+- [Teardown](https://github.com/Times-Z/GeekMagic-Open-Firmware#teardown)
+- [Screen and pin wiring](https://github.com/Times-Z/GeekMagic-Open-Firmware#screen-hardware-configuration)
+- [How the screen works](https://github.com/Times-Z/GeekMagic-Open-Firmware#how-the-screen-works)
+- [Backup and restore over a serial adapter](https://github.com/Times-Z/GeekMagic-Open-Firmware/blob/main/backup/readme.md)
 
-To build the firmware you can use decontainer, docker or build it by yourself using [PlateformIO](https://docs.platformio.org/en/latest/core/installation/methods/installer-script.html)
-
-```bash
-pio run && pio run --target buildfs
-
-# or using devcontainer aliases
-
-build && buildfs
-
-# or docker
-
-./scripts/build-with-docker.sh
-```
-
-The generated files will be located in:
-
-```
-.pio/build/esp12e/
-```
-
-### 4. Flash the firmware
-
-There are two possible flashing methods:
-
-- **OTA (Over-The-Air)** – no prerequisites
-- **USB** – requires a USB-to-TTL converter to connect to the ESP
-
----
-
-### OTA Flashing
-
-Flashing is done in two steps
-
-#### Step 1: Flash the firmware
-
-Go to:
-
-```
-http://{your_geekmagic_ip}/update
-```
-
-This is the update endpoint of the original firmware. Upload the `firmware.bin` file
-
-Once this step is complete, the device will reboot. Depending on the model, the screen orientation may be correct or not — this is normal
-
-At this point, only the firmware has been flashed. The filesystem (configuration) still needs to be flashed
-
-#### Step 2: Flash the filesystem
-
-The firmware will create a Wi‑Fi access point with the following credentials:
-
-- **SSID:** `GeekMagic`
-- **Password:** `$str0ngPa$$w0rd`
-
-Connect to this access point and go to:
-
-```
-http://192.168.4.1/legacyupdate
-```
-
-From there, select and flash the filesystem using the `littlefs.bin` file
-
-Once the device reboots, the setup is complete!
-
-## Rescue Boot Mode
-
-If the device fails to boot successfully several times in a row (boot loop), it will automatically enter **Rescue Mode** on the next restart. Rescue Mode provides a minimal Wi-Fi Access Point (AP) and a web API for recovery and debugging, even if the main firmware is broken.
-
-**How Rescue Mode works:**
-
-- The firmware tracks boot failures using the ESP8266's RTC user memory.
-- If the device crashes or resets too many times before reaching a stable state, Rescue Mode is triggered.
-- In Rescue Mode, the device:
-    - Starts a Wi-Fi AP with the same SSID and password as normal operation.
-    - Serves a debug web page and a minimal API (no authentication required).
-    - Allows you to reset the API token, upload new firmware (OTA), or reboot the device.
-    - Shows on the screen how to reach it. System info (heap, CPU, version, etc.) is at `/api/v1/rescue/status`.
-
-**Rescue API endpoints:**
-
-- `GET /api/v1/rescue/status` — System/debug info (JSON)
-- `POST /api/v1/rescue/token` — Reset API token (JSON body: `{ "token": "newtoken" }`)
-- `POST /api/v1/rescue/reboot` — Reboot device
-- `POST /api/v1/rescue/ota` — Upload new firmware (multipart/form-data)
-
-**When to use Rescue Mode:**
-
-- If the device is stuck in a boot loop or fails to start normally
-- If you lose access to the web pages due to a misconfiguration
-- To recover from a failed firmware update
-
-**How to exit Rescue Mode:**
-
-- It restarts normally by itself after 5 minutes when nobody has joined its Wi-Fi
-- After a successful boot and stable operation, the crash counter is reset automatically
-- Reboot the device after fixing the issue (e.g., uploading new firmware or resetting the token)
-
----
+This project is not connected to GeekMagic, the maker of the clock.
 
 ## License
 
-This project is licensed under the **GPLv3 License** - see the [LICENSE](LICENSE) file for details
+[GPLv3](LICENSE), like the original.
 
----
-
-## Support
-
-- Found a bug or question ? [Open an issue](https://github.com/Times-Z/GeekMagic-Open-Firmware/issues)
-
----
-
-[![Star History Chart](https://api.star-history.com/chart?repos=Times-Z/GeekMagic-Open-Firmware&type=date&legend=top-left&sealed_token=buxLfad0axezhj4CBo-209-3uuGl-RdDs3GnxzazLXo6LEKvVSC0m2WdyYXNRYRUT5zGjinyTTCA1u2plLL7-D_VTy2KLecqgHvL2JEhJ5TeYNwGu-IGo3mwc0BLQih49j31ntRtZgbz4uGzOd-Wn2QJUT2UZIzIPFhZxBvkYWeH3woN1jvXikoVEV22)](https://www.star-history.com/?repos=Times-Z%2FGeekMagic-Open-Firmware&type=date&legend=top-left)
-
-<div align="center">
-
-**Made with ❤️**
-
-[Star us on GitHub](https://github.com/Times-Z/GeekMagic-Open-Firmware.git) if you find this project useful !
-
-## Optional system metrics dashboard
-
-The firmware can display a compact six-value PC metrics dashboard instead of the normal content loop. It is disabled by default, so existing builds keep their current behavior.
-
-Enable it by appending `METRICS_URL` to the existing `build_flags` in `platformio.ini`:
-
-```ini
--DMETRICS_URL=\"http://192.168.1.10:8765/metrics\"
-```
-
-The endpoint is polled once per second and must return JSON with these fields:
-
-```json
-{
-  "ok": true,
-  "gpu_usage": 28,
-  "cpu_usage": 24,
-  "gpu_vram_mb": 6930,
-  "memory_used_gb": 36.8,
-  "gpu_power": 45,
-  "gpu_temp_c": 50
-}
-```
-
-Only changed value regions are redrawn, preventing the full-screen flash that would otherwise occur during one-second updates. If the endpoint or Wi-Fi is unavailable, the display shows `PC OFFLINE`.
-
-This project took me a lot of time !
-
-</div>
+The fonts keep their own licence, the SIL Open Font License 1.1: [Barlow](lib/ClockFace/FONT-LICENSE-OFL.txt) for the clock and [M PLUS 1 Code](lib/ClockFace/MATRIX-FONT-LICENSE-OFL.txt) for the Matrix signs.

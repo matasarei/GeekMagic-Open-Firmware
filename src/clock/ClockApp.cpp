@@ -245,7 +245,7 @@ static void updateWeather(uint8_t hour) {
         request += String(config.lon, 4);
         request += F("&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto HTTP/1.0\r\nHost: ");
         request += WEATHER_HOST;
-        request += F("\r\nUser-Agent: crystal-clock\r\nConnection: close\r\n\r\n");
+        request += F("\r\nUser-Agent: cube-remix\r\nConnection: close\r\n\r\n");
         client.print(request);
         answer.reserve(1024);
         fetching = true;

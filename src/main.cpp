@@ -41,7 +41,7 @@
 #endif
 
 ConfigManager configManager;
-const char* AP_SSID = "GeekMagic";
+const char* AP_SSID = "CubeRemix";
 const char* AP_PASSWORD = "$str0ngPa$$w0rd";
 WiFiManager* wifiManager = nullptr;
 static constexpr const char* KV_SALT_STR = "GeekMagicOpenFirmwareIsAwesome";
@@ -92,7 +92,7 @@ void setup() {
     Serial.begin(SERIAL_BAUD_RATE);
     delay(BOOT_DELAY_MS);
     Serial.println("");
-    Logger::info(("GeekMagic Open Firmware " + String(PROJECT_VER_STR)).c_str());
+    Logger::info(("Cube Remix " + String(PROJECT_VER_STR)).c_str());
 
     constexpr int TOTAL_STEPS = 5;
     int step = 0;
